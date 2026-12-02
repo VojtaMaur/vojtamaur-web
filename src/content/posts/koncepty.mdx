@@ -14,6 +14,28 @@ import NoTranslate from "../../components/NoTranslate.astro";
 Zápisky níže jsou průběžným záznamem nápadů a postřehů, které se u mě v průběhu času objevily.
 Nejsou často domyšlené ani realizované, i když v budoucnu mohou být. A nebo nemusí, na některé myšlenky je dostatečná forma poznámky. Některé jsou slepé uličky a tak nemá cenu je dál rozvíjet. Ale i tak mohou stát za záznam. 
 
+**<NoTranslate>2021-12-10:</NoTranslate> LIFE**
+
+V roce 2020 jsem napsal `life.py`, program, který se měl sám množit. Kopíroval vlastní kód a kopie spouštěl. V některých před spuštěním náhodně přidal, smazal nebo přepsal pár znaků. Až do roku 2023 jsem experiment s přestávkami upravoval a zkoušel, jak ho udržet stabilně v chodu.
+
+Jako prostředí jsem si vybral obyčejnou složku ve Windows a kopie spouštěl jako samostatné procesy Pythonu (což byl nejspíš hlavní důvod, proč se mi experiment nepodařilo udržet stabilně v chodu). Jakmile se kopií rozběhlo moc naráz, systém se zahltil. Napsal jsem proto `death.py`, který měl mazat soubory s kopiemi a ukončovat i běžící procesy. Později jsem pomocí `monitor_scripts.ps1` počítal běžící procesy Pythonu a podle jejich počtu zkoušel množení brzdit.
+
+Zajímalo mě, co by se mohlo vyvinout, kdybych to nechal běžet absurdně dlouho. Co kdyby některá linie začala vypínat konkurenty nebo rovnou vyřadila `death.py`? Toho se samozřejmě v reálném čase nikdy nedočkám.
+
+Jedna z náhodných mutací zasáhla přímo kód, který při kopírování vkládal znaky. Potomci, kteří ji zdědili, při pokusu o vložení znaku vytvářeli nezměněné kopie. Mazání a nahrazování znaků fungovalo dál. Tahle mutace se dochovala ve víc než osmi tisících souborech. Jiná změna zasáhla pojmenovávání potomků. Z původního začátku názvu `life_DATE=` vzniklo `life_ATE=` a v další variantě `lif_ATE=`.
+
+V roce 2025 jsem to zkusil napsat znovu, ale ani tentokrát jsem neuspěl.
+
+**<NoTranslate>2021-04-28:</NoTranslate> NÁHODNÉ KOMPOZICE Z BANKOVEK**
+
+Ve snaze nalézt nové zajímavé kompozice jsem vytvořil program, který vezme obrázek jako vstup a generuje z něj výřezy s náhodnou polohou, velikostí a poměrem stran. Jako vstupní obrázky jsem zvolil bankovky.
+
+Překvapilo mě, že když jsem je skenoval, můj skener protestoval, protože poznal, že skenuji bankovky. Nicméně, po troše experimentování se mi tohle omezení podařilo překonat. 
+
+Vznikly tak zajímavé kompozice, které by bylo jinak obtížné, možná i nemožné (alespoň pro mě) vymyslet. 
+
+Zdrojový kód: [koncepty-2021-04-28-nahodne-kompozice-z-bankovek.py](/files/koncepty-2021-04-28-nahodne-kompozice-z-bankovek.py)
+
 **<NoTranslate>2023-02-24:</NoTranslate> GLITCHE NEURÁLNÍCH FILTRŮ**
 
 Zjistil jsem náhodou během práce, že když se ve Photoshopu snažím zvětšit obrázek pomocí Neural Filters a ten obrázek  je v barevném profilu CMYK a obsahuje větší transparentní části, stane se divný, ale většinou docela estetický glitch. 
@@ -29,6 +51,14 @@ Převedl jsem genetické sekvence na kresby pomocí jednoduchého pravidla: A zn
 
 Výsledná vizualizace: [koncepty-2023-10-04-geneticke-trajektorie.webp](/images/koncepty-2023-10-04-geneticke-trajektorie.webp)  
 Zdrojový kód: [koncepty-2023-10-04-geneticke-trajektorie.py](/files/koncepty-2023-10-04-geneticke-trajektorie.py)
+
+**<NoTranslate>2024-03-21:</NoTranslate> ARCHIMÉDOVA SPIRÁLA Z BAREV OBRAZOVKY** 
+
+Vytvořil jsem program, který kreslí Archimédovu spirálu od středu ven. Každých pět sekund vypočítá průměrnou barvu obrazovky počítače a tou nakreslí další úsek spirály. Vzniká tak jednoduchý vizuální záznam průběhu mé práce na počítači.
+
+Na obrázku níže je 25 spirál z 25 samostatných běhů programu.
+
+Ukázka spirál: [koncepty-2024-03-21-archimedova-spirala-z-barev-obrazovky.svg](/images/koncepty-2024-03-21-archimedova-spirala-z-barev-obrazovky.svg)
 
 **<NoTranslate>2024-03-22:</NoTranslate> OPTICKÝ RYTMUS PRÁCE NA POČÍTAČI**  
 
@@ -130,6 +160,8 @@ Tento projekt jsem se snažil realizovat, ale z důvodu časové náročnosti js
 
 „V roce 2026 jsem zdokumentoval každý viditelný kožní nádor nebo cévní anomálii na povrchu svého těla. U každého objektu bylo zachováno měřítko. Následně byly jednotlivé léze digitálně vyříznuty a seřazeny do pravidelné mřížky. “
 
+Ukázka výstupu s devíti pihami: [koncepty-2026-06-04-pigmentove-leze.jpg](/images/koncepty-2026-06-04-pigmentove-leze.jpg)
+
 **<NoTranslate>2026-06-21:</NoTranslate> SEBE-MODIFIKUJÍCÍ INTELIGENTNÍ PROGRAM**  
 
 Zkoušel jsem vytvořit program, který využívá OpenAI API a jejich LLMs. Program má za úkol modifikovat sám sebe a pak se znovu spustit. A mě zajímalo, kam to povede.  
@@ -211,7 +243,7 @@ Nyní mě ale napadly tři možnosti, jak se k této a podobným situacím posta
 
 3. Zveřejnit poznámku o důvodech nezveřejnění díla společně s jeho zašifrovanou podobou a vytvořit mechanismus typu *dead man's switch*, jehož prostřednictvím bych musel třeba jednou za měsíc potvrdit svou aktivitu. Pokud bych to neudělal, mechanismus by automaticky zveřejnil dešifrovací klíč, čímž by dílo zpřístupnil v čitelné podobě.
 
-**<NoTranslate>2026-10-14:</NoTranslate> OBRÁCENÍ ROLÍ ČLOVĚKA A AI AGENTA** 
+**<NoTranslate>2026-10-13:</NoTranslate> OBRÁCENÍ ROLÍ ČLOVĚKA A AI AGENTA** 
 
 Jednou mě tak napadlo, že by bylo konceptuálně zajímavý obrátit role člověka a AI agenta v tom, kdo komu zadává práci. Běžně lidi zadávají práci AI agentům, které si platí. Co ale nechat AI agenta, aby si najal člověka a zadával mu libovolnou práci?
 
@@ -219,6 +251,12 @@ K mému překvapení jsem zjistil, že:
 
 - Již existují služby určené pro AI agenty, skrze které si mohou najímat lidi na úkoly, které sami nedokážou vykonat.
 - Tento princip už byl využit i v uměleckém kontextu. Například maďarský umělec Peter Weiler v roce 2026 využil AI agenta k najmutí člověka, který měl na veřejnosti držet ceduli oznamující, že ho najala umělá inteligence.
+
+**<NoTranslate>2026-10-14:</NoTranslate> SITUACE HAJZLBÁBA** 
+
+Když jsem jel do Prahy, šel jsem si odskočit na záchod v Plzni na nově zrekonstruovaném Hlavním nádraží. Všiml jsem si, že už to vypadá docela moderně, jsou tam nyní automatické pokladny na placení WC. Ale nemají moc intuitivní uživatelské rozhraní a většina lidí s platbou zápasí. Takže řešením nebylo opravit uživatelské rozhraní. Řešení je mnohem prostší: stojí tam permanentně zaměstnanec, který lidem radí, jak platit, nebo rovnou automat obsluhuje. Takže je situace stejná jako před rekonstrukcí, akorát s jedním zbytečným mezikrokem v podobě automatu.
+
+Tohle samozřejmě není výjimka, spíš rozšířený systémový jev, který má mnoho podob, a tohle je jen roztomilá modelová situace.
 
 **<NoTranslate>2026-11-02:</NoTranslate> FOTBAL**
 
@@ -280,3 +318,11 @@ Soustředit se na význam textu bylo náročnější. Po čase jsem si trochu zv
 Zajímalo by mě, jaké by bylo aplikovat takovýhle filtr nejen na text, ale na celý monitor a pak třeba hodinu pracovat na počítači.
 
 Podobný koncept mě napadl už dříve v jiných podobách: třeba prohodit osy x a y u počítačové myši, používat monitor s obrazem otočeným o 90° nebo nosit celý den brýle, které propouštějí jen úzké pásmo vlnových délek světla. A následně sledovat, jak se na to adaptuji.
+
+**<NoTranslate>2026-12-01:</NoTranslate> POČÍTAČ S POTKANÍMI VSTUPY**
+
+Rozbil se mi na klávesnici Backspace. Tak jsem dostal nápad. Mohl bych klávesnici vyřadit a použít ji tak, že bych ji dal potkanům do klece místo podestýlky. A nechat je pomocí ní ovládat nějaký počítač. Nyní mám v kleci dva potkany – Johna McAfeeho a Philippa Mainländera.
+
+V podstatě by to bylo takové vtipné pokračování mého projektu [Počítač s náhodnými vstupy](/pocitac-nahodnymi-vstupy/). Sice bych tím přišel o myš, která v mém předchozím projektu hrála taky roli, ale na druhou stranu by mělo být možné ovládat systém Windows pouze klávesnicí (myš lze dokonce simulovat pomocí L ALT + L SHIFT + Num Lock). Kdo navíc potřebuje myš, když má potkany. 
+
+Bohužel, klávesu Backspace jsem nakonec opravil a tím jsem experiment odložil.

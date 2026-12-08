@@ -1,0 +1,3 @@
+-r requirements-mom-like-export.txt
+Pillow>=10
+svglib>=1.5

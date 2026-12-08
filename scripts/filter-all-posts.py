@@ -21,7 +21,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 
 SEPARATOR = "=" * 60
@@ -522,7 +522,9 @@ def compact_title_and_content(entry: Entry) -> tuple[str, list[str]]:
     return rendered_title, lines
 
 
-def serialize_compact_entry(entry: Entry) -> str:
+def serialize_compact_entry(
+    entry: Entry, *, image_formatter: Callable[[Sequence[str]], str | None] = compact_image_line
+) -> str:
     ensure_field((entry,), "DATE", "write compact article headers")
     article_date = parse_iso_date(entry.metadata["DATE"], "article DATE")
     rendered_title, lines = compact_title_and_content(entry)
@@ -552,7 +554,7 @@ def serialize_compact_entry(entry: Entry) -> str:
 
         if not in_code and stripped == "[MEDIA: image]":
             details, next_index = compact_detail_lines(lines, index + 1)
-            image_line = compact_image_line(details)
+            image_line = image_formatter(details)
             if image_line:
                 output.append(image_line)
             index = next_index

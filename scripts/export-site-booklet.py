@@ -35,6 +35,7 @@ A5 = (148 * MM, 210 * MM)
 A4_LANDSCAPE = (297 * MM, 210 * MM)
 DEFAULT_FONT_SIZE = 5.5
 DEFAULT_MAX_SHEETS = 10
+DEFAULT_IMAGE_SIZE_MM = 14
 MARGIN_MM = 7
 COLUMN_GAP_MM = 2.5
 TRACKING = -0.1
@@ -53,6 +54,12 @@ def parse_args(argv=None):
                              "Default: volna-tvorba (Volna tvorba). Use all for every section.")
     parser.add_argument("--full-dullgpt-log", action="store_true",
                         help="Keep the full DullGPT output log instead of the MoM-like preview.")
+    parser.add_argument("--image-appendix", action="store_true",
+                        help="Add numbered image references and a densely packed image appendix (default: off).")
+    parser.add_argument("--image-size-mm", type=float, default=DEFAULT_IMAGE_SIZE_MM, metavar="MM",
+                        help="Target thumbnail size in the appendix, 8 to 55 mm (default: %(default)s).")
+    parser.add_argument("--media-dir", default="dist",
+                        help="Built local image tree, relative to the project root (default: %(default)s).")
     parser.add_argument("--font-size", type=float, default=DEFAULT_FONT_SIZE, metavar="PT",
                         help="Body size in points, 4 to 12 (default: %(default)s).")
     parser.add_argument("--max-sheets", type=int, default=DEFAULT_MAX_SHEETS, metavar="N",
@@ -67,16 +74,25 @@ def parse_args(argv=None):
         parser.error("--font-size must be between 4 and 12.")
     if args.max_sheets < 0:
         parser.error("--max-sheets must be non-negative.")
+    if not 8 <= args.image_size_mm <= 55:
+        parser.error("--image-size-mm must be between 8 and 55.")
     return args
 
 
-def compact_source(entries, filters, mom, *, full_dullgpt_log):
+def compact_source(entries, filters, mom, *, full_dullgpt_log, image_references=None):
+    def image_formatter(details):
+        line = filters.compact_image_line(details)
+        if line and image_references:
+            from booklet_images import add_references
+            line = add_references(line, image_references)
+        return line
+
     blocks = []
     headings = []
     truncations = []
     offset = 0
     for entry in entries:
-        block = filters.serialize_compact_entry(entry)
+        block = filters.serialize_compact_entry(entry, image_formatter=image_formatter)
         if not full_dullgpt_log:
             block = mom.preview_dullgpt_log(block, entry.metadata, truncations)
         headings.append((offset, offset + len(block.split("\n", 1)[0])))
@@ -95,7 +111,8 @@ def cover_lines(lang, sections, stamp):
     return [TITLE, subtitle, language, f"{section_label}: {', '.join(section_names)}", f"{date_label}: {date_text}"]
 
 
-def render_reader(path, body_path, source, heading_ranges, font_size, mom, cover):
+def render_reader(path, body_path, source, heading_ranges, font_size, mom, cover,
+                  *, images=(), lang="cs", image_size_mm=DEFAULT_IMAGE_SIZE_MM):
     from pypdf import PdfReader, PdfWriter
     from reportlab.pdfgen.canvas import Canvas
 
@@ -135,24 +152,47 @@ def render_reader(path, body_path, source, heading_ranges, font_size, mom, cover
         numbered = writer.add_page(body_page)
         numbered.merge_page(overlay_pages[index])
         numbered.compress_content_streams()
+    appendix_pages = 0
+    if images:
+        from booklet_images import render_appendix
+        appendix_path = body_path.with_name("appendix.pdf")
+        appendix_pages = render_appendix(appendix_path, images, lang=lang, start_page=body_pages + 2,
+                                         font_name=fonts.primary, image_size_mm=image_size_mm)
+        for page in PdfReader(appendix_path).pages:
+            writer.add_page(page)
     writer.write(path)
 
     # Verify the final reader, including the number added to each body page.
     pages = PdfReader(path).pages
-    if len(pages) != body_pages + 1 or pages[0].extract_text().split() != " ".join(cover).split():
+    if len(pages) != body_pages + 1 + appendix_pages or pages[0].extract_text().split() != " ".join(cover).split():
         raise ValueError("Reader verification failed: cover or page count mismatch.")
     content = []
-    for number, page in enumerate(pages[1:], start=2):
+    for number, page in enumerate(pages[1:body_pages + 1], start=2):
         body, _, footer = page.extract_text().rstrip().rpartition("\n")
         if footer != str(number):
             raise ValueError(f"Reader verification failed: missing page number {number}.")
         content.append("".join(body.split()))
     if "".join(content) != "".join(prepared.split()):
         raise ValueError("Reader verification failed: PDF text differs from the compact source.")
+    if appendix_pages:
+        import re
+        labels = []
+        for number, page in enumerate(pages[body_pages + 1:], start=body_pages + 2):
+            text = page.extract_text().rstrip()
+            if text.rsplit("\n", 1)[-1] != str(number):
+                raise ValueError("Reader verification failed: missing appendix page number.")
+            def label_text(text, *_):
+                match = re.fullmatch(r"\[img:(\d+)\]", text.strip())
+                if match:
+                    labels.append(match[1])
+            page.extract_text(visitor_text=label_text)
+        if labels != [f"{image.number:03d}" for image in images]:
+            raise ValueError("Reader verification failed: appendix image labels differ from the references.")
     if fonts.escaped:
         print("[note] Unsupported glyphs printed as explicit Unicode code points: "
               + ", ".join(f"U+{ord(char):04X} ({count})" for char, count in sorted(fonts.escaped.items())),
               file=sys.stderr)
+    return appendix_pages
 
 
 def impose(pages, path, *, title=f"{TITLE} / A5 EDITION - A4 print"):
@@ -221,7 +261,7 @@ def export(args, root, stamp, mom):
     from pypdf import PdfReader
 
     exports = root / "exports"
-    basename = f"ALL_POSTS-A5-{args.lang}"
+    basename = f"ALL_POSTS-A5-{args.lang}" + ("-images" if args.image_appendix else "")
     edition = stamped_path(exports / basename, stamp)
     if edition.exists():
         raise ValueError(f"This edition already exists: {edition}. Use a new timestamp.")
@@ -235,7 +275,16 @@ def export(args, root, stamp, mom):
     if not entries:
         raise ValueError("The filters selected no articles.")
     filters.validate_compact_image_names(entries)
-    source, headings, truncations = compact_source(entries, filters, mom, full_dullgpt_log=args.full_dullgpt_log)
+    images, image_references = [], {}
+    if args.image_appendix:
+        from booklet_images import chronological_image_paths, collect_images
+        from booklet_image_index import image_numbers
+        media_dir = mom.resolve_path(root, args.media_dir)
+        candidates = chronological_image_paths(parsed.entries, filters, media_dir)
+        numbers = image_numbers(root / "scripts" / "booklet-image-index.json", candidates)
+        images, image_references = collect_images(entries, filters, media_dir, numbers=numbers)
+    source, headings, truncations = compact_source(entries, filters, mom, full_dullgpt_log=args.full_dullgpt_log,
+                                                   image_references=image_references)
     selected_sections = {entry.metadata["SECTION"] for entry in entries}
     cover = cover_lines(args.lang, selected_sections, stamp)
     print_label = "tisk A4" if args.lang == "cs" else "A4 print"
@@ -245,7 +294,8 @@ def export(args, root, stamp, mom):
         staging = Path(temp) / "edition"
         staging.mkdir()
         reader = stamped_path(staging / f"{basename}-read.pdf", stamp)
-        render_reader(reader, Path(temp) / "body.pdf", source, headings, args.font_size, mom, cover)
+        appendix_pages = render_reader(reader, Path(temp) / "body.pdf", source, headings, args.font_size, mom, cover,
+                                        images=images, lang=args.lang, image_size_mm=args.image_size_mm)
         pages = PdfReader(reader).pages
         pages_per_stack = args.max_sheets * 4 or len(pages)
         starts = range(0, len(pages), pages_per_stack)
@@ -263,6 +313,8 @@ def export(args, root, stamp, mom):
     print(f"[done] {len(entries)} articles ({args.lang}: {', '.join(sorted(selected_sections))}), {len(pages)} A5 pages")
     print(f"[read] {edition / reader.name}")
     print("\n".join(stack_reports))
+    if args.image_appendix:
+        print(f"[appendix] {len(images)} unique images, {appendix_pages} A5 pages")
     if truncations:
         omitted = sum(record["omitted_characters"] for record in truncations)
         print(f"[compact] DullGPT output log shortened by {omitted:,} characters. "
@@ -291,8 +343,8 @@ def main(argv=None):
         else:
             export(args, root, stamp, mom)
     except ImportError as exc:
-        raise SystemExit("Missing dependency. Run: python -m pip install -r requirements-mom-like-export.txt"
-                         f"\nDetails: {exc}") from exc
+        requirements = "requirements-booklet-export.txt" if args.image_appendix else "requirements-mom-like-export.txt"
+        raise SystemExit(f"Missing dependency. Run: python -m pip install -r {requirements}\nDetails: {exc}") from exc
     except (argparse.ArgumentTypeError, ValueError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
     return 0

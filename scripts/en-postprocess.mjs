@@ -37,11 +37,14 @@ if (!VALID_MODES.has(MODE)) {
 async function walkHtmlFiles(dir) {
   const files = [];
   if (!existsSync(dir)) return files;
+  const staticFilesDir = path.resolve(dir, "files");
 
   async function walk(current) {
     const entries = await readdir(current, { withFileTypes: true });
     for (const entry of entries) {
       const full = path.join(current, entry.name);
+      // Downloadable assets must retain their original bytes for source-bundle checksums.
+      if (entry.isDirectory() && path.resolve(full) === staticFilesDir) continue;
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile() && entry.name.endsWith(".html")) files.push(full);
     }

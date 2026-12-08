@@ -2645,6 +2645,12 @@ Extraction scope and limitations:
 - It cannot discover backlinks from third-party websites, JavaScript-created links, remote iframe sources, iframe `srcdoc`, embeds outside the selected inventory (apart from HTML pages), audio/video/script sources, images referenced only through CSS/JavaScript, remote images, images outside the selected content folders, bare textual URLs or relationships inside PDFs, TXT/JSON exports and remote embedded pages. Email, telephone and other non-HTTP(S) schemes are excluded.
 - The graph page's generated SVG, downloads and neighbour UI are excluded from subsequent scans, so manual reruns do not create recursive presentation links.
 
+#### Crawler-generated paths under `/link-graph/`
+
+The graph embeds build-relative `file` values such as `ALL_POSTS.txt` in its JSON. The browser resolves these values from the build root when it creates a node link. Crawlers such as Heritrix can interpret strings in embedded scripts as relative URLs and request `/link-graph/ALL_POSTS.txt`. In the Apache access log from 2026-11-09 to 2026-12-02, nonexistent paths under `/link-graph/` accounted for 1,609 HTTP 404 responses and about 1.05 GB in logged response sizes. [Heritrix documentation on script extraction](https://heritrix.readthedocs.io/en/latest/bean-reference.html#extractorhtml)
+
+The [recovery 404 page](#recovery-404-page) intentionally serves the full `ARCHIVE.txt` and `ALL_POSTS.txt` with HTTP status `404`, including for these requests. This gives readers and crawlers a way to recover content from missing URLs. If the traffic becomes a recurring operational issue, first revisit the graph data that leads crawlers to these paths.
+
 ### 9.7 Arweave / Permaweb build
 
 The Arweave / Permaweb build is created with:
@@ -3001,7 +3007,7 @@ An earlier complete edition was also tested by withholding its first 40 source-s
 
 ### 9.6.17 A5 booklet export
 
-`scripts/export-site-booklet.py` uses the existing `dist/ALL_POSTS.json` to make a text-only booklet for folding and stapling or sewing through the spine. Run it from the repository root:
+`scripts/export-site-booklet.py` uses the existing `dist/ALL_POSTS.json` to make a compact text booklet with an optional image appendix for folding and stapling or sewing through the spine. Run it from the repository root:
 
 ```bash
 python -m pip install -r requirements-mom-like-export.txt
@@ -3013,9 +3019,28 @@ python scripts/export-site-booklet.py --help
 
 The default selection is Czech (`cs`) articles from `volna-tvorba`. Use `--lang en` for an English edition. An explicit `--section` replaces the default. Repeat the option or give a comma-separated list. `--section all` includes every section. Use `--input` to select a different JSON snapshot. Relative input paths are resolved from the repository root.
 
-The default layout uses two columns, 7 mm margins, 5.5 pt embedded Arial or an installed fallback font, and bold article headings. Media appear as compact text references. The DullGPT example output log is shortened to the first 120 lines, capped at 12000 characters, as in the MoM-like export. A visible `[TRUNCATED: ...]` note reports the omitted content. The executable program and other code blocks remain complete. Use `--full-dullgpt-log` to keep the complete example log. Characters unsupported by the PDF fonts are written as explicit `[U+XXXX]` code points. Use `--font-size` to adjust the type size before printing. The minimalist cover counts as page 1 without a visible numeral. Numbering continues across the whole edition.
+The default layout uses two columns, 7 mm margins, 5.5 pt embedded Arial or an installed fallback font, and bold article headings. Media appear as compact text references. The DullGPT example output log is shortened to the first 120 lines, capped at 12000 characters, as in the MoM-like export. A visible `[TRUNCATED: ...]` note reports the omitted content. The executable program and other code blocks remain complete. Use `--full-dullgpt-log` to keep the complete example log. Characters unsupported by the PDF fonts are written as explicit `[U+XXXX]` code points. Use `--font-size` to adjust the type size before printing. The cover keeps the title `ALL POSTS` in both languages and shows the edition subtitle, selected language, section names and export date in the selected language. The date comes from the export timestamp. The cover counts as page 1 without a visible numeral. Numbering continues across the whole edition.
 
 The timestamped `exports/` edition folder contains an A5 reading PDF in page order and numbered A4 print PDFs, one per separately folded signature. The folder and filenames share the project's `YYYY-MM-DD_HH-MM-SS-ffffff` timestamp. The default limit is 10 A4 sheets per signature (40 A5 pages). Use `--max-sheets N` to suit the paper and binding, or `--max-sheets 0` to impose the entire edition as one stack. The final signature may have blank A5 panels after the last page.
+
+#### Optional image appendix
+
+```bash
+python -m pip install -r requirements-booklet-export.txt
+python scripts/export-site-booklet.py --image-appendix
+python scripts/export-site-booklet.py --lang en --image-appendix --image-size-mm 28
+python scripts/export-site-booklet.py --image-appendix --image-size-mm 9.3
+```
+
+`--image-appendix` adds a numbered appendix after the text. Text image records begin with `[img:001|filename|...]`; `[img:001]` below the corresponding thumbnail identifies it in the appendix. Each appendix page has a heading and a note in the selected language. The Czech version reads “Obrázky v příloze najdete podle čísel uvedených v textu.” The English version reads “Use the numbers in the text to find the images in the appendix.” Repeated references to the same local image share one thumbnail. Filenames, ALT text and captions remain in the text, and code blocks retain their original contents.
+
+Image IDs are stored in `scripts/booklet-image-index.json`. The initial index covers all sections and languages in the input snapshot, ordered from oldest to newest article date, then slug, then image appearance within the article. The archive has article dates rather than separate image creation dates. Later additions receive the next unused numbers, including images added to an older article. Existing numbers stay reserved even when an image disappears. The appendix follows number order, and filtered editions can have gaps. Both languages use the same IDs for the same asset path. Keep this index in version control to preserve references across future editions; recreating it can renumber images.
+
+The appendix tessellates rectangles of varying sizes into each page while preserving image proportions. `--image-size-mm` sets the target thumbnail size (default 14 mm, range 8–55 mm). Tiles aim for a similar area with a minimum short side of half the target size where page bounds allow it; very wide or tall images retain their complete proportions. The layout reserves space for the 6 pt image labels even at smaller thumbnail sizes. Larger thumbnails help with detailed artwork and screenshots and can increase the page count. A large selection produces several appendix pages, numbered continuously with the text and included in the normal A4 imposition and signature splitting.
+
+Images are loaded from the existing local `dist/` build. `--media-dir PATH` selects another build asset tree, including for an archived JSON snapshot. Missing, unreadable or external images stop the export with a source-file diagnostic. Animated images use their middle frame as a static print preview, transparency is printed against white, and SVG artwork is embedded as vector graphics. Appendix dependencies are Pillow and svglib in addition to the existing text PDF requirements. The default text-only export continues to use `requirements-mom-like-export.txt`.
+
+Appendix editions include `-images` in the folder and filenames, allowing both variants to share a timestamp. `export-all.bat` keeps the default text-only editions; select `--image-appendix` when invoking this exporter or in the export manager to include images.
 
 #### Printing and folding
 
@@ -4217,6 +4242,7 @@ Possible future directions for the project:
   - inclusion of `documentation.mdx` as an embedded package snapshot alongside the existing `ALL_POSTS.txt` and `ARCHIVE.txt`, ensuring that the project documentation remains accessible offline even without a previously populated cache; the `vojtamaur docs` command should also be updated to use this bundled file as an offline fallback rather than relying solely on downloaded content or the existing HTML cache
   - correction of Arweave/ArDrive fallback URLs, particularly documentation paths that may require explicit `/documentation/index.html` rather than `/documentation/`, subject to verification against the deployed archive structure
   - expansion and verification of the configured fallback mirrors to include newly established website deployments, ensuring that each source provides the expected files and compatible URL paths
+- development of an experimental musical archival edition of `ALL_POSTS.txt`, reversibly encoding the textual content as musical notation using an open, non-proprietary format (e.g. MusicXML), allowing the archive to be represented as sheet music, imported into notation software such as MuseScore, and potentially distributed in both digital and printed form
 
 ### 14.2 Failed attempts and abandoned approaches
 
@@ -4235,6 +4261,7 @@ The following approaches were tested or seriously evaluated but were ultimately 
 - inclusion of `vojtamaur.cz` in the [Lunar Codex](https://www.lunarcodex.com/) was considered as a potential form of lunar archival preservation; however, the project closed submissions in August 2025 and has stated that it does not plan to reopen them. The approach was therefore abandoned indefinitely without contacting the organization, although its submission status may be reassessed in the future
 - experimental preservation of `vojtamaur.cz` by transmitting its Morse code exports as HTTP requests (e.g. `/dot` and `/dash`), potentially reconstructable from publicly archived server access logs, was considered using the [CDSL dataset](https://github.com/cdsl-research/website-access-logs-public). Following the laboratory's closure, publication of new logs ceased. On 2026-10-13, former member Tomoyuki Koyama was contacted and kindly offered to continue collecting logs if needed, although future public releases remain unconfirmed. The experiment remains unimplemented.
 - publication of text-based content from `vojtamaur.cz` on [Write.as](https://write.as/) was attempted as an additional independent distribution and preservation channel; however, the platform's automated anti-spam system blocked the submission, flagging it as potentially containing excessive backlinks or search engine-oriented content. The exact reason for the rejection was not disclosed. The approach was therefore abandoned.
+- publication of `vojtamaur.cz` via the [Gwit protocol](https://gitlab.com/ivilata/gwit-spec) was evaluated as an additional decentralized distribution and preservation mechanism based on Git repositories and OpenPGP signatures; an attempt to use the Wet client on Windows on 2026-12-02 revealed multiple undeclared dependencies, implementation errors and platform-specific incompatibilities. Further investigation revealed very limited publicly visible development activity, a minimal documented community and no identifiable graphical browser or public web gateway. Given the experimental state of the ecosystem and the fact that much of its intended archival functionality was already covered by existing Git-based distribution and OpenPGP integrity verification mechanisms, the approach was abandoned.
 
 ### 14.3 Temporarily unavailable, blocked, deferred, or pending approaches
 

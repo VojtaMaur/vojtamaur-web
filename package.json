@@ -39,6 +39,7 @@
     "build:usb:translate": "node scripts/build-usb-translate.mjs",
     "build:usb:translate:signed": "npm run build:usb:translate && npm run sign:build",
     "build:usb:strict": "node scripts/build-usb-strict.mjs",
+    "build:usb:offline": "node scripts/build-usb-strict.mjs --offline-recovery",
     "build:usb:signed": "npm run build:usb && npm run sign:build",
     "build:usb:strict:signed": "npm run build:usb:strict && npm run sign:build",
     "build:usb:prune:dry": "set \"EN_PRUNE_CACHE=dry-run\" && node scripts/build-usb-strict.mjs",
@@ -66,7 +67,9 @@
     "@astrojs/mdx": "^4.0.0",
     "@astrojs/sitemap": "^3.7.3",
     "astro": "^5.0.0",
-    "cheerio": "^1.2.0"
+    "cheerio": "^1.2.0",
+    "ignore": "^7.0.17",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "typescript": "^5.0.0"

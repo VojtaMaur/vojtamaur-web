@@ -17,6 +17,9 @@ from typing import Any, Iterable
 
 MIN_PYTHON = (3, 9)
 USER_AGENT = "vojtamaur-source-bundle-downloader/1.0"
+SOURCE_ZIP = "source/vojtamaur-web-source.zip"
+COMPACT_INDEX = "source/COMPACT_MEDIA.json"
+RECOVERY_DIR = ".compact-recovery"
 
 
 @dataclass
@@ -113,10 +116,8 @@ def load_manifest(path: Path) -> list[dict[str, Any]]:
     return files
 
 
-def local_candidate_paths(root: Path, web_path: str, target: Path) -> list[Path]:
-    web_rel = safe_manifest_path(web_path.lstrip("/"))
-
-    candidate_roots = [
+def local_roots(root: Path) -> list[Path]:
+    return [
         root,
         root / "dist",
         root.parent,
@@ -125,10 +126,17 @@ def local_candidate_paths(root: Path, web_path: str, target: Path) -> list[Path]
         root.parent.parent / "dist",
     ]
 
+
+def local_candidate_paths(root: Path, web_path: str, target: Path,
+                          compact_root: Path | None = None) -> list[Path]:
+    web_rel = safe_manifest_path(web_path.lstrip("/"))
     candidates: list[Path] = []
     seen: set[Path] = set()
+    roots = local_roots(root)
+    if compact_root:
+        roots.append(compact_root)
 
-    for candidate_root in candidate_roots:
+    for candidate_root in roots:
         candidate = (candidate_root / web_rel).resolve(strict=False)
         target_resolved = target.resolve(strict=False)
 
@@ -142,6 +150,66 @@ def local_candidate_paths(root: Path, web_path: str, target: Path) -> list[Path]
         candidates.append(candidate)
 
     return candidates
+
+
+def find_compact_index(root: Path, manifest: Path, explicit: Path | None) -> tuple[Path, dict] | None:
+    expected = sha256_file(manifest)
+    roots = [explicit] if explicit else local_roots(root)
+    for candidate in roots:
+        index_path = candidate / COMPACT_INDEX
+        if not index_path.is_file():
+            continue
+        try:
+            index = json.loads(index_path.read_bytes())
+            if (
+                index["version"] == 1 and index["source_manifest_sha256"] == expected
+                and isinstance(index["assets"], dict)
+                and index["source_bundle_sha256"] == sha256_file(candidate / SOURCE_ZIP)
+            ):
+                return candidate.resolve(), index
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        print(f"[assets] Skipping compact index with an incompatible source package: {index_path}")
+    if explicit:
+        fail(f"No matching Compact index and source ZIP in {explicit}")
+    return None
+
+
+def try_compact_fallback(root: Path, item: dict[str, Any], compact: tuple[Path, dict] | None) -> Result:
+    if compact is None:
+        return Result("failed", "original not available offline and no matching Compact index found")
+    compact_root, index = compact
+    variant = index["assets"].get(item["path"])
+    if not variant:
+        return Result("failed", "original not available offline and no Compact copy recorded")
+    name = variant["path"]
+    relative = safe_manifest_path(name)
+    source = (compact_root / relative).resolve()
+    stash = root / RECOVERY_DIR / "assets"
+    target = (stash / relative).resolve()
+    if (
+        "\\" in name or ":" in name or not source.is_relative_to(compact_root)
+        or not target.is_relative_to(stash.resolve())
+        or relative.parent != safe_manifest_path(item["web_path"].lstrip("/")).parent
+    ):
+        return Result("failed", f"unsafe Compact path: {name}")
+    expected = variant["sha256"]
+    if target.is_file() and sha256_file(target) == expected:
+        return Result("copied-compact", f"verified existing Compact copy of {name}")
+    if not source.is_file() or sha256_file(source) != expected:
+        return Result("failed", f"Compact copy missing or SHA-256 mismatch: {source}")
+    atomic_copy(source, target)
+    return Result("copied-compact", f"copied verified Compact fallback from {source}")
+
+
+def save_compact_index(root: Path, compact: tuple[Path, dict]) -> None:
+    compact_root, index = compact
+    recovery = root / RECOVERY_DIR
+    atomic_copy(compact_root / SOURCE_ZIP, recovery / SOURCE_ZIP)
+    with tempfile.TemporaryDirectory(dir=recovery) as tmp:
+        report = Path(tmp) / "index.json"
+        report.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_move(report, recovery / COMPACT_INDEX)
 
 
 def rejected_path(root: Path, item_path: str, got_sha256: str) -> Path:
@@ -244,10 +312,11 @@ def try_local_candidates(
     item: dict[str, Any],
     target: Path,
     expected: str,
+    compact_root: Path | None = None,
 ) -> tuple[Result | None, list[BadCandidate]]:
     bad_candidates: list[BadCandidate] = []
 
-    for candidate in local_candidate_paths(root, str(item["web_path"]), target):
+    for candidate in local_candidate_paths(root, str(item["web_path"]), target, compact_root):
         if not candidate.is_file():
             continue
 
@@ -327,7 +396,8 @@ def try_downloads(
     return None, bad_candidates
 
 
-def process_item(root: Path, item: dict[str, Any], args: argparse.Namespace) -> Result:
+def process_item(root: Path, item: dict[str, Any], args: argparse.Namespace,
+                 compact: tuple[Path, dict] | None = None) -> Result:
     item_path = str(item["path"])
     expected = str(item["sha256"]).lower()
     target = root / safe_manifest_path(item_path)
@@ -345,10 +415,13 @@ def process_item(root: Path, item: dict[str, Any], args: argparse.Namespace) -> 
     if existing and existing.status == "bad-existing":
         print(f"[assets] {item_path}: {existing.message}")
 
-    local_result, bad_local = try_local_candidates(root, item, target, expected)
+    local_result, bad_local = try_local_candidates(root, item, target, expected, compact[0] if compact else None)
 
     if local_result:
         return local_result
+
+    if args.offline:
+        return try_compact_fallback(root, item, compact)
 
     download_result, bad_downloads = try_downloads(item, target, expected, args.timeout)
 
@@ -418,10 +491,19 @@ def parse_args(argv: Iterable[str]) -> argparse.Namespace:
         default=None,
         help="Path to MEDIA_MANIFEST.json. Default: <root>/MEDIA_MANIFEST.json.",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--verify",
         action="store_true",
         help="Only verify existing files; do not copy or download anything.",
+    )
+    mode.add_argument(
+        "--offline", action="store_true",
+        help="Copy verified originals or verified Compact alternatives locally, without downloads.",
+    )
+    parser.add_argument(
+        "--compact-root", type=Path,
+        help="Extracted Compact build directory for --offline; defaults to nearby directories.",
     )
     parser.add_argument(
         "--interactive",
@@ -445,7 +527,12 @@ def parse_args(argv: Iterable[str]) -> argparse.Namespace:
         help="Network timeout in seconds. Default: 20.",
     )
 
-    return parser.parse_args(list(argv))
+    args = parser.parse_args(list(argv))
+    if args.compact_root and not args.offline:
+        parser.error("--compact-root requires --offline.")
+    if args.offline and (args.interactive or args.accept_bad_hash or args.keep_rejected):
+        parser.error("--offline accepts only verified copies.")
+    return args
 
 
 def main(argv: Iterable[str] = sys.argv[1:]) -> int:
@@ -456,6 +543,7 @@ def main(argv: Iterable[str] = sys.argv[1:]) -> int:
     root = Path(args.root).resolve()
     manifest_path = Path(args.manifest).resolve() if args.manifest else root / "MEDIA_MANIFEST.json"
     files = load_manifest(manifest_path)
+    compact = find_compact_index(root, manifest_path, args.compact_root) if args.offline else None
 
     print(f"[assets] root: {root}")
     print(f"[assets] manifest: {manifest_path}")
@@ -468,7 +556,7 @@ def main(argv: Iterable[str] = sys.argv[1:]) -> int:
         print(f"[assets] {index}/{len(files)} {item_path}")
 
         try:
-            result = process_item(root, item, args)
+            result = process_item(root, item, args, compact)
         except KeyboardInterrupt:
             raise
         except Exception as error:
@@ -486,7 +574,14 @@ def main(argv: Iterable[str] = sys.argv[1:]) -> int:
         print(f"[assets]   {key}: {counts[key]}")
 
     clean_statuses = {"ok-existing", "copied-local", "downloaded"}
+    if args.offline:
+        clean_statuses.add("copied-compact")
     if set(counts).issubset(clean_statuses):
+        if compact:
+            save_compact_index(root, compact)
+            print("[assets] Build with npm run build:usb:offline after installing Node dependencies.")
+        elif not args.verify and not args.manifest and not args.offline:
+            (root / RECOVERY_DIR / COMPACT_INDEX).unlink(missing_ok=True)
         return 0
 
     return 1

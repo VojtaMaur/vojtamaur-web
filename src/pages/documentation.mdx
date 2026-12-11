@@ -1219,9 +1219,11 @@ scripts/generate-source-bundle.mjs
 
 This source package is not a full copy of the generated website and it is not intended to duplicate all media files inside the ZIP. It is a compact reconstruction layer: it contains the project source, content, build scripts, `package.json`, `package-lock.json` when available, Astro configuration, selected small files from `public/`, and the files required to reconstruct omitted media.
 
+Source and media discovery follows the project's root and nested `.gitignore` files. This excludes local tests, Python bytecode caches and other ignored build artifacts from the ZIP and from the external media manifest. The same rules apply when building from an extracted source package without a Git checkout.
+
 Large or externally useful media assets from `public/images/` and `public/files/` are omitted from the ZIP and described in `MEDIA_MANIFEST.json` and `MEDIA_SHA256SUMS.txt`. The generated `download-assets.py` script can then restore them from the configured mirrors and verify them using SHA-256. The clean base file `public/images/kurt-godel-rat.jpg` is the intentional exception: it is bundled directly and listed in the manifest's `bundledPublicFiles` field.
 
-The `public/demos/` directory is bundled directly into the source ZIP rather than restored through the asset downloader. The demo files are small enough to include, and their HTML can differ between source, web output, USB output, and static mirrors after path rewriting or deployment-specific postprocessing. Treating them as downloadable checksum assets would create false hash mismatches.
+In `public/demos/`, the media manifest lists common raster image, audio and video formats with the SHA-256 of their source bytes. Examples include JPEG, PNG, GIF, WebP, AVIF, WAV, FLAC, MP3, AVI, MP4 and WebM. The manifest's `assetExtensionsByDirectory` field records the full list for each build. The downloader checks the extracted USB build for a matching copy before trying the mirrors. The source ZIP carries HTML, JS, CSS, SVG and files with other extensions. The build can rewrite links in HTML and SVG.
 
 The generated package contains the downloader and reconstruction notes both at the ZIP root and inside `source-bundle/`. This allows a reconstructed copy of the project to build the website and then generate a new source package again. In other words, the source package is recursively reconstructable: a source ZIP can produce a rebuilt website, and that rebuilt website can produce another source ZIP.
 
@@ -1242,6 +1244,16 @@ npm run build:usb
 ```
 
 The downloader first checks local candidate paths when possible, then uses the configured public mirrors. Files are accepted only when their SHA-256 hash matches the manifest. Hash mismatches are reported and rejected by default rather than silently written into `public/`.
+
+For offline reconstruction from a Compact edition, extract the source ZIP into
+`USB/source/project/` and run `python download-assets.py --offline` there.
+Use `--compact-root PATH` if the extracted Compact directory is elsewhere.
+The downloader prefers exact originals and verifies local Compact alternatives
+against the separate hashes in `source/COMPACT_MEDIA.json`. It stores those
+alternatives in `.compact-recovery/`. Run `npm run build:usb:offline` with the
+Node dependencies already available. That build rechecks the alternatives,
+rewrites links for files whose extensions changed, and carries the original
+source ZIP alongside the updated Compact index.
 
 After writing the standalone source package, the same generator also creates a JPEG/ZIP archival carrier at:
 
@@ -3084,6 +3096,13 @@ npm run export:compact -- --target usb --target-size 38500000
 | Animation encoding | AVIF up to 360 px on the long edge when smaller than lossless WebP | Lossless animated WebP at the original resolution when smaller than the GIF |
 | PDF image downsampling and JPEG quality | 110 dpi, 72 | 180 dpi, 85 |
 
+The Compact USB and web editions rasterize the Archimedean spiral illustration
+in `images/koncepty-2024-03-21-archimedova-spirala-z-barev-obrazovky.svg` to AVIF
+and point their links to the bitmap. Its raster size is capped at twice the
+trial profile's still-image edge and at the SVG's native size. The standard
+build serves the SVG, and the reconstructable source package still references
+the original SVG by checksum.
+
 The exporter finds article card thumbnails in the rendered HTML. It applies the thumbnail width only to still images used exclusively in those cards. It compares AVIF and lossless WebP for resized low-color thumbnails. Other stills with few colors can use lossless WebP at native resolution. The exporter keeps original files when their general-purpose replacements are larger. GIFs with finite loops or short frame delays keep their original encoding. Animated AVIF candidates must preserve frame timing.
 
 Ghostscript tries to shrink PDFs of at least 250,000 bytes under `files/`. The exporter accepts a smaller candidate after checking page count and dimensions, external URI links, and the presence of an existing outline and searchable text.
@@ -3265,6 +3284,7 @@ Specific rewrites include:
 
 - generated Astro assets in `/_astro/`
 - public assets in `/images/`, `/files/`, `/demos/`, and `/source/`
+- demo directory links and refresh redirects to the existing `index.html` file for offline opening
 - homepage links to `/`
 - internal links in the form `/slug/`
 - nested English paths such as `/en/slug/`

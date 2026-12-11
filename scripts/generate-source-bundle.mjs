@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { deflateRawSync } from "node:zlib";
+import ignore from "ignore";
 import { HISTORY_FILE, validateHistory } from "./build-hash-history.mjs";
 
 const ROOT = process.cwd();
@@ -27,8 +28,17 @@ const ASSET_DIRS = [
   "public/rosetta",
 ];
 
-const BUNDLED_PUBLIC_DIRS = [
-  "public/demos",
+const DEMO_DIR = "public/demos";
+const DOWNLOADABLE_DEMO_EXTENSIONS = [
+  // Raster images.
+  ".apng", ".avif", ".bmp", ".gif", ".heic", ".heif", ".ico", ".jfif",
+  ".jpeg", ".jpg", ".jxl", ".png", ".tif", ".tiff", ".webp",
+  // Audio.
+  ".aac", ".ac3", ".aif", ".aiff", ".alac", ".amr", ".au", ".flac", ".m4a",
+  ".mka", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".wma",
+  // Video.
+  ".3gp", ".asf", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4",
+  ".mpeg", ".mpg", ".mts", ".ogv", ".webm", ".wmv",
 ];
 
 const MIRROR_BASES = [
@@ -117,10 +127,6 @@ const TARGET_IS_INSIDE_ROOT = (
   !path.isAbsolute(TARGET_RELATIVE_FROM_ROOT)
 );
 
-function normalizeRel(filePath) {
-  return toPosix(path.relative(ROOT, filePath));
-}
-
 function sha256(buffer) {
   return createHash("sha256").update(buffer).digest("hex");
 }
@@ -163,6 +169,9 @@ function isExcludedByPattern(name) {
 }
 
 function isAssetPath(relativePath) {
+  if (relativePath.startsWith(`${DEMO_DIR}/`)) {
+    return DOWNLOADABLE_DEMO_EXTENSIONS.includes(path.posix.extname(relativePath).toLowerCase());
+  }
   return ASSET_DIRS.some((dir) => {
     return relativePath === dir || relativePath.startsWith(`${dir}/`);
   });
@@ -188,85 +197,52 @@ function shouldExclude(relativePath) {
   if (EXCLUDED_ROOT_DIRS.has(first)) return true;
   if (EXCLUDED_FILENAMES.has(name)) return true;
   if (isExcludedByPattern(name)) return true;
-  if (isAssetPath(relativePath)) return true;
 
   return false;
 }
 
-async function walk(dir, rootForRelative = ROOT) {
+function isIgnored(relativePath, isDirectory, rules) {
+  const name = isDirectory ? relativePath + "/" : relativePath;
+  // The closest .gitignore takes precedence. An excluded parent is never walked.
+  for (let index = rules.length - 1; index >= 0; index--) {
+    const { prefix, matcher } = rules[index];
+    const { ignored, unignored } = matcher.test(name.slice(prefix.length));
+    if (ignored || unignored) return ignored;
+  }
+  return false;
+}
+
+async function* walk(dir, inheritedRules = []) {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   entries.sort((a, b) => a.name.localeCompare(b.name));
 
-  const files = [];
+  let rules = inheritedRules;
+  if (entries.some((entry) => entry.name === ".gitignore" && entry.isFile())) {
+    const relativeDir = toPosix(path.relative(ROOT, dir));
+    const prefix = relativeDir ? relativeDir + "/" : "";
+    const patterns = await fs.readFile(path.join(dir, ".gitignore"), "utf8");
+    const matcher = ignore({ ignorecase: false }).add(patterns);
+    rules = [...inheritedRules, { prefix, matcher }];
+  }
 
   for (const entry of entries) {
     const absolutePath = path.join(dir, entry.name);
-    const relativePath = toPosix(path.relative(rootForRelative, absolutePath));
+    const relativePath = toPosix(path.relative(ROOT, absolutePath));
+    const isDirectory = entry.isDirectory();
 
-    if (shouldExclude(relativePath)) {
+    if (shouldExclude(relativePath) || isIgnored(relativePath, isDirectory, rules)) {
       continue;
     }
 
-    if (entry.isDirectory()) {
-      files.push(...await walk(absolutePath, rootForRelative));
+    if (isDirectory) {
+      yield* walk(absolutePath, rules);
     } else if (entry.isFile()) {
-      files.push({
-        absolutePath,
-        zipPath: relativePath,
-      });
+      yield { absolutePath, relativePath };
     }
   }
-
-  return files;
 }
 
-async function walkExistingDir(relativeDir) {
-  const absoluteDir = path.join(ROOT, ...relativeDir.split("/"));
-
-  if (!await exists(absoluteDir)) {
-    return [];
-  }
-
-  const entries = await fs.readdir(absoluteDir, { withFileTypes: true });
-  entries.sort((a, b) => a.name.localeCompare(b.name));
-
-  const files = [];
-
-  async function visit(dir) {
-    const children = await fs.readdir(dir, { withFileTypes: true });
-    children.sort((a, b) => a.name.localeCompare(b.name));
-
-    for (const child of children) {
-      const absolutePath = path.join(dir, child.name);
-      const relativePath = normalizeRel(absolutePath);
-      const name = child.name;
-
-      if (EXCLUDED_FILENAMES.has(name) || isExcludedByPattern(name)) {
-        continue;
-      }
-
-      if (child.isDirectory()) {
-        await visit(absolutePath);
-      } else if (child.isFile()) {
-        files.push({
-          absolutePath,
-          relativePath,
-        });
-      }
-    }
-  }
-
-  await visit(absoluteDir);
-  return files;
-}
-
-async function buildAssetManifest() {
-  const files = [];
-
-  for (const dir of ASSET_DIRS) {
-    files.push(...await walkExistingDir(dir));
-  }
-
+async function buildAssetManifest(files) {
   files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
 
   const manifestFiles = [];
@@ -299,7 +275,8 @@ async function buildAssetManifest() {
     generatedBy: "scripts/generate-source-bundle.mjs",
     minimumPython: "3.9",
     assetDirectories: ASSET_DIRS,
-    bundledPublicDirectories: BUNDLED_PUBLIC_DIRS,
+    assetExtensionsByDirectory: { [DEMO_DIR]: DOWNLOADABLE_DEMO_EXTENSIONS },
+    bundledPublicDirectories: [DEMO_DIR],
     bundledPublicFiles: [...BUNDLED_PUBLIC_FILES].sort(),
     mirrors: MIRROR_BASES,
     files: manifestFiles,
@@ -315,15 +292,18 @@ async function buildAssetManifest() {
 
 async function collectZipEntries() {
   const entries = [];
+  const assetFiles = [];
 
-  const sourceFiles = await walk(ROOT);
-  sourceFiles.sort((a, b) => a.zipPath.localeCompare(b.zipPath));
-
-  for (const file of sourceFiles) {
-    entries.push({
-      zipPath: file.zipPath,
-      data: await fs.readFile(file.absolutePath),
-    });
+  for await (const file of walk(ROOT)) {
+    // Keep ignore rules with the source even when their directory holds media.
+    if (isAssetPath(file.relativePath) && !file.relativePath.endsWith("/.gitignore")) {
+      assetFiles.push(file);
+    } else {
+      entries.push({
+        zipPath: file.relativePath,
+        data: await fs.readFile(file.absolutePath),
+      });
+    }
   }
 
   for (const relativePath of [...BUNDLED_PUBLIC_FILES].sort()) {
@@ -367,7 +347,7 @@ async function collectZipEntries() {
     }
   }
 
-  const assetManifest = await buildAssetManifest();
+  const assetManifest = await buildAssetManifest(assetFiles);
 
   entries.push({
     zipPath: "MEDIA_MANIFEST.json",
@@ -586,6 +566,10 @@ function validateTargetPaths() {
 
 async function main() {
   validateTargetPaths();
+
+  if (await exists(path.join(ROOT, ".compact-recovery/source/COMPACT_MEDIA.json"))) {
+    throw new Error("Offline reconstruction is active. Run npm run build:usb:offline or restore the original media first.");
+  }
 
   if (!await exists(TARGET_DIR)) {
     throw new Error(`Build target does not exist: ${TARGET_DIR}`);

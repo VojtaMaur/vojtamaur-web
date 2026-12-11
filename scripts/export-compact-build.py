@@ -11,7 +11,6 @@ from io import BytesIO
 from itertools import chain
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +19,7 @@ from types import SimpleNamespace
 from urllib.parse import quote, unquote, urljoin, urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from compact_media import SPIRAL_SVG, index_compact_media, rewrite_media_urls
 from export_budget import Measurement, fit_budget
 from export_naming import new_timestamp, stamped_path
 from pdf_export_common import Settings, check_conversion, convert, find_ghostscript, inspect, target_bytes
@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EXPORTS = ROOT / "exports"
 RAT = "kurt-godel-rat.jpg"
 STATIC_RASTERS = {".jpg", ".jpeg", ".png", ".webp"}
-TEXT_ASSETS = {".html", ".css", ".js", ".mjs", ".svg"}
 
 
 @dataclass(frozen=True)
@@ -237,6 +236,16 @@ def optimize_image(base: Path, file: Path, profile: Profile, gif_cache: dict[Pat
                    thumbnail: bool = False) -> tuple[bytes, str] | None:
     from PIL import Image
 
+    if file.relative_to(base).as_posix() == SPIRAL_SVG:
+        # This full-page illustration needs more pixels and higher fidelity
+        # than the photographs to retain its fine lines and coloured strokes.
+        result = subprocess.run(
+            ["node", "scripts/rasterize-compact-svg.mjs", str(file),
+             str(2 * profile.edge), str(min(75, profile.quality + 40))],
+            cwd=ROOT, stdout=subprocess.PIPE, check=True,
+        )
+        return result.stdout, ".avif"
+
     must_resize = False
     with Image.open(file) as source:
         if source.format == "GIF":
@@ -249,32 +258,14 @@ def optimize_image(base: Path, file: Path, profile: Profile, gif_cache: dict[Pat
     return result if result and (must_resize or len(result[0]) < file.stat().st_size) else None
 
 
-def rewrite_media_urls(dist: Path, renamed: dict[str, str]) -> None:
-    if not renamed:
-        return
-    encoded = {quote(old): quote(new) for old, new in renamed.items()}
-    paths = {**renamed, **encoded}
-    choices = "|".join(re.escape(name.removeprefix("images/")) for name in sorted(paths, key=len, reverse=True))
-    pattern = re.compile(
-        r"(?<![\w./:@%+-])(?P<prefix>https://vojtamaur\.cz/|/|(?:\.\.?/)*)"
-        rf"(?P<path>images/(?:{choices}))(?=$|[\s\"'?#,)<>&])"
-    )
-    for file in dist.rglob("*"):
-        if file.suffix.lower() not in TEXT_ASSETS or not file.is_file():
-            continue
-        original = file.read_bytes()
-        text = original.decode("utf-8")
-        updated = pattern.sub(lambda match: match["prefix"] + paths[match["path"]], text)
-        if updated != text:
-            file.write_bytes(updated.encode("utf-8"))
-
-
 def optimize_images(base: Path, overlay: Path, profile: Profile, thumbnails: frozenset[str],
                     gif_cache: dict[Path, bytes]) -> dict[str, str]:
     images = base / "images"
     files = [
         file for file in sorted(images.rglob("*"))
-        if file.is_file() and file.name != RAT and file.suffix.lower() in STATIC_RASTERS | {".gif"}
+        if file.is_file() and file.name != RAT and (
+            file.suffix.lower() in STATIC_RASTERS | {".gif"} or file.relative_to(base).as_posix() == SPIRAL_SVG
+        )
     ]
     renamed = {}
     saved = 0
@@ -345,6 +336,7 @@ def finish_build(target: str, budget: int, profile: Profile, dist: Path,
     else:
         node("scripts/enrich-sitemap.mjs", str(dist), env=env)
     node("scripts/generate-link-graph.mjs", str(dist), env=env)
+    index_compact_media(dist, renamed)
     entry = "Open index.html directly from the extracted folder." if target == "usb" else (
         "Serve the extracted folder at the root of a static HTTP server."
     )
@@ -360,6 +352,7 @@ def finish_build(target: str, budget: int, profile: Profile, dist: Path,
         "The source ZIP and its media checksums refer to the original assets.",
         "kurt-godel-rat.jpg contains its original JPEG and metadata.",
         "The reconstructable package is available at source/vojtamaur-web-source.zip.",
+        "Offline reconstruction can verify compact copies using source/COMPACT_MEDIA.json.",
         "Verify the files in this edition against SHA256SUMS.txt.", "",
         "Recompressed PDF files:", *pdfs, "",
         "Renamed image files (original -> compact):",

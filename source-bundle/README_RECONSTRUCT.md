@@ -2,7 +2,7 @@
 
 Tento ZIP není kompletní statický snapshot webu. Je to malý zdrojový balík bez velkých veřejných assetů.
 
-Balík obsahuje zdrojové soubory projektu, `download-assets.py`, `MEDIA_MANIFEST.json` a `MEDIA_SHA256SUMS.txt`. Velké assety z `public/images/`, `public/files/` a `public/rosetta/` nejsou v ZIPu vložené. Skript je stáhne nebo zkopíruje podle manifestu a ověří jejich SHA-256. Složka `public/demos/` je naopak součástí ZIPu, protože demo soubory se na živém webu mohou lišit od zdrojových souborů a nejsou spolehlivý hashově totožný download-target.
+Balík obsahuje zdrojové soubory projektu, `download-assets.py`, `MEDIA_MANIFEST.json` a `MEDIA_SHA256SUMS.txt`. Velké assety z `public/images/`, `public/files/` a `public/rosetta/` a vybraná média z `public/demos/` obnoví downloader z místní kopie nebo zrcadla. Každý soubor ověří podle SHA-256 originálu v manifestu.
 
 ## Rychlá rekonstrukce
 
@@ -25,13 +25,38 @@ Skript se nejdřív pokusí najít assety lokálně. Pokud je zdrojový balík r
 ```text
 images/...
 files/...
+demos/pf2026/last_mrtva.jpg
 ```
 
 Teprve když lokální soubor chybí nebo nesedí SHA-256, zkouší síťové fallbacky z manifestu.
 
+## Offline rekonstrukce z Compact USB
+
+Rozbal Compact USB a jeho `source/vojtamaur-web-source.zip` třeba do
+`USB/source/project/`. V adresáři s rozbalenými zdroji spusť:
+
+```bash
+python download-assets.py --offline
+npm run build:usb:offline
+```
+
+Tento režim nepoužívá síť. Downloader nejdřív hledá ověřený originál. Když ho
+nenajde, použije místní kopii podle druhého SHA-256 v `source/COMPACT_MEDIA.json`.
+Pokud je rozbalený Compact jinde, zadej jeho kořen přes `--compact-root PATH`.
+Náhradní soubory jsou uložené odděleně v `.compact-recovery/`. Při sestavení se
+zkontrolují znovu a odkazy ve výsledném `dist/` míří na skutečný formát souboru.
+Výsledný web nese zdrojový ZIP s původním manifestem i index kompaktních kopií.
+
+Sestavení vyžaduje již dostupné Node.js závislosti a překladovou cache. Pro návrat
+k originálům spusť běžné `python download-assets.py` s dostupnými zrcadly.
+
 ## Demos
 
-`public/demos/` se nestahuje jako asset. Je přibalené přímo ve zdrojovém ZIPu. Důvod je jednoduchý: demo HTML může být při buildu nebo při hostingu přepsané, takže živé `/demos/...` nemusí mít stejný SHA-256 jako zdrojový soubor v repozitáři. Manifest proto sleduje `public/images/`, `public/files/` a `public/rosetta/`. Rosetta TXT se obnoví beze změny stejně jako ostatní assety. Pracovní `rosetta.json` z kořene repozitáře se nezveřejňuje ani nepřibaluje a k rekonstrukci není potřeba.
+Z `public/demos/` se přes manifest obnovují běžné rastrové obrázky, zvuk a video. Úplný seznam přípon pro konkrétní sestavení je v `assetExtensionsByDirectory` v `MEDIA_MANIFEST.json`. Mezi podporované formáty patří například JPEG, PNG, GIF, WebP, AVIF, WAV, FLAC, MP3, AVI, MP4 a WebM.
+
+HTML, JS, CSS, SVG a soubory mimo seznam zůstávají ve zdrojovém ZIPu. Sestavení může v HTML nebo SVG přepsat odkazy. Downloader u médií kontroluje hash původního souboru a při neshodě místní kopie zkusí zrcadla.
+
+Rosetta TXT se obnoví beze změny stejně jako ostatní assety. Pracovní `rosetta.json` z kořene repozitáře se nezveřejňuje ani nepřibaluje a k rekonstrukci není potřeba.
 
 ## Fallback mirrory
 
@@ -44,7 +69,7 @@ https://vojtamaur.github.io/vojtamaur-web
 ArDrive / Arweave deployment
 ```
 
-Manifest nepředpokládá HTML routy typu `/documentation/`. Pracuje s assety z `public/images/`, `public/files/` a `public/rosetta/`; `public/demos/` je přibalené přímo.
+Manifest odkazuje na statické soubory v `public/images/`, `public/files/`, `public/rosetta/` a na uvedené formáty v `public/demos/`.
 
 ## Ověření
 

@@ -33,6 +33,7 @@ metadata-report*.json
 
 # generated source bundle artifacts
 .source-bundle-staging/
+.compact-recovery/
 vojtamaur-web-source*.zip
 source/vojtamaur-web-source*.zip
 

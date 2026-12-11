@@ -35,6 +35,25 @@ function rewriteRootedAsset(html, attr, rootName, prefix) {
     .replace(new RegExp(`(${attr})="\\./${escapeRegExp(rootName)}/`, "g"), `$1="${target}`);
 }
 
+function rewriteDemoIndex(url, file, prefix) {
+  const match = /^((?:\/|(?:\.\.?\/)*)demos\/(?:[^?#]*\/)?)([?#].*)?$/.exec(url);
+  if (!match) return url;
+
+  const [, directory, suffix = ""] = match;
+  const relative = directory.startsWith("/") ? prefix + directory.slice(1) : directory;
+  let index;
+  try {
+    index = path.resolve(path.dirname(file), decodeURI(relative), "index.html");
+  } catch {
+    return url;
+  }
+  const fromDemos = path.relative(path.join(distDir, "demos"), index);
+  if (path.isAbsolute(fromDemos) || fromDemos.startsWith(".." + path.sep)) return url;
+  return fs.statSync(index, { throwIfNoEntry: false })?.isFile()
+    ? relative + "index.html" + suffix
+    : url;
+}
+
 function rewriteHtml(html, file) {
   const prefix = getPrefixToDistRoot(file);
 
@@ -71,6 +90,19 @@ function rewriteHtml(html, file) {
       `$1="${prefix}$2"`,
     );
   }
+
+  // Browsers need the exact demo entry file when opening from disk.
+  out = out.replace(/(\bhref\s*=\s*)(["'])([^"']*)\2/gi, (_match, attr, quote, url) =>
+    attr + quote + rewriteDemoIndex(url, file, prefix) + quote
+  );
+  out = out.replace(/<meta\b[^>]*>/gi, (tag) => {
+    if (!/\shttp-equiv\s*=\s*(["'])refresh\1/i.test(tag)) return tag;
+    return tag.replace(/(\scontent\s*=\s*)(["'])([^"']*)\2/i, (_match, attr, quote, content) => {
+      const rewritten = content.replace(/^(\s*[\d.]+\s*;\s*url\s*=\s*)(\S+)$/i,
+        (_value, delay, url) => delay + rewriteDemoIndex(url, file, prefix));
+      return attr + quote + rewritten + quote;
+    });
+  });
 
   return out;
 }

@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https:; media-src 'self' https:; frame-src 'self' blob: https://www.youtube-nocookie.com https://lumalabs.ai https://www.google.com https://player.vimeo.com; style-src 'unsafe-inline'; script-src 'sha256-jlAWy7hjWxBVb4OWKo4GHwyKZ3qYd3RPie4YnGQzd7c=' 'sha256-oWN4PIUcOa6ktnpUZUp5NzGwTlBN89wBhb+GDj6cllM='; script-src-attr 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https:; media-src 'self' https:; frame-src 'self' blob: https://www.youtube-nocookie.com https://lumalabs.ai https://www.google.com https://player.vimeo.com; style-src 'unsafe-inline'; script-src 'sha256-jlAWy7hjWxBVb4OWKo4GHwyKZ3qYd3RPie4YnGQzd7c=' 'sha256-jHSk6Rqlmgu6+KcnKuEAGP/1z4zcySRtt0OpWak7ANc='; script-src-attr 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b231f">
 <meta http-equiv="x-dns-prefetch-control" content="off">
@@ -292,6 +292,18 @@ body:has(.reader:not([hidden])) #snow { opacity: .7 }
 .author-note p { margin: 0 }
 .author-note p + p { margin-top: .65em }
 #prani:focus, #read-title:focus { outline: none }
+.save-deer {
+  position: absolute; z-index: 1; pointer-events: none; right: calc(100% + 4px);
+  bottom: calc(-6px - max(14px, env(safe-area-inset-bottom)));
+  width: clamp(42px, calc(100vw - 270px), 118px); aspect-ratio: 1;
+  filter: drop-shadow(1px 3px 4px #41281638);
+}
+.save-deer-head, .save-deer-pose {
+  position: absolute; inset: 0;
+}
+.save-deer-head { transform-origin: 50% 87% }
+.save-deer-pose { background: var(--deer-sprite) left center / 200% 100% no-repeat }
+.save-deer-side { background-position: right center }
 .save-panel {
   position: fixed; z-index: 5; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
   display: grid; justify-items: end; gap: .55rem;
@@ -439,9 +451,6 @@ body:has(.reader:not([hidden]) .save-panel) .stage .motion {
   font: 400 1.38rem/1 var(--sans);
 }
 .archive-note-close:hover { background: #e8dcc4 }
-@media (max-width: 720px) {
-  .archive-note { right: max(14px, env(safe-area-inset-right)) }
-}
 #save-status {
   color: #2e4938; text-align: left; background: #fff9ed;
   border: 1px solid #cbb98e; border-radius: .55rem; padding: .68rem .82rem;
@@ -551,12 +560,6 @@ html:not(.saved-pf) .media-entry:has(> .media-photo.is-ready) > .media-link { di
   border-radius: 50%; background: linear-gradient(90deg, #84541f, #f8d37b 38%, #a97832 68%, #6d451f);
 }
 @media (max-width: 720px) {
-  .save-panel {
-    inset: auto 0 0; max-width: none;
-    padding: .5rem max(14px, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
-    background: var(--paper); border-top: 1px solid #d5c5a4;
-    box-shadow: 0 -3px 14px #2c30230d;
-  }
   body:has(.reader:not([hidden]) .save-panel) .stage .motion {
     bottom: calc(78px + env(safe-area-inset-bottom));
   }
@@ -641,6 +644,12 @@ html:not(.saved-pf) .media-entry:has(> .media-photo.is-ready) > .media-link { di
         </div>
       </header>
       <div class="save-panel">
+        <div class="save-deer" id="save-deer" style="--deer-sprite: url('srnka.webp')" aria-hidden="true" hidden>
+          <div class="save-deer-head">
+            <div class="save-deer-pose save-deer-front"></div>
+            <div class="save-deer-pose save-deer-side"></div>
+          </div>
+        </div>
         <div class="frame-snow save-snow-fall" aria-hidden="true"></div>
         <div class="archive-stamp" id="archive-stamp" aria-hidden="true" hidden>
           <div class="stamp-brand">VOJTAMAUR.CZ</div>
@@ -1425,6 +1434,72 @@ function openWaxSeal(action) {
       return await (asJson ? response.json() : response.blob());
     } finally { clearTimeout(timer); }
   }
+  const deer = $("save-deer");
+  const deerHead = deer.querySelector(".save-deer-head");
+  const deerFront = deer.querySelector(".save-deer-front");
+  const deerSide = deer.querySelector(".save-deer-side");
+  const deerReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const deerPause = $("pause");
+  const reader = $("prani");
+  let deerTimer;
+  let saveInvoked = false;
+
+  function hideDeer() {
+    for (const animation of deer.getAnimations({ subtree: true })) animation.cancel();
+    deer.hidden = true;
+  }
+
+  function peekDeer() {
+    if (reader.getBoundingClientRect().top >= window.innerHeight) return;
+    deer.hidden = false;
+    const timing = { duration: 7200, fill: "both" };
+    const entrance = deer.animate([
+      { transform: "translateY(112%)", offset: 0, easing: "cubic-bezier(.18,.75,.32,1)" },
+      { transform: "translateY(-3%)", offset: .13, easing: "ease-out" },
+      { transform: "translateY(0)", offset: .18 },
+      { transform: "translateY(0)", offset: .88, easing: "ease-in" },
+      { transform: "translateY(112%)", offset: 1 }
+    ], timing);
+    const glances = [
+      { offset: 0, towardButton: 0, tilt: -2 },
+      { offset: .16, towardButton: 0, tilt: -2 },
+      { offset: .23, towardButton: 1, tilt: 12 },
+      { offset: .30, towardButton: 1, tilt: 12 },
+      { offset: .37, towardButton: 0, tilt: -2 },
+      { offset: .43, towardButton: 0, tilt: -2 },
+      { offset: .47, towardButton: 1, tilt: 14 },
+      { offset: .52, towardButton: 1, tilt: 14 },
+      { offset: .57, towardButton: 0, tilt: -2 },
+      { offset: .61, towardButton: 0, tilt: -2 },
+      { offset: .66, towardButton: 1, tilt: 15 },
+      { offset: .72, towardButton: 1, tilt: 15 },
+      { offset: .78, towardButton: 0, tilt: -12 },
+      { offset: 1, towardButton: 0, tilt: -12 }
+    ];
+    deerHead.animate(glances.map(({ offset, towardButton, tilt }) => ({
+      offset, transform: "translateX(" + (towardButton * 6) + "%) rotate(" + tilt + "deg)", easing: "ease-in-out"
+    })), timing);
+    deerFront.animate(glances.map(({ offset, towardButton }) => ({ offset, opacity: 1 - towardButton })), timing);
+    deerSide.animate(glances.map(({ offset, towardButton }) => ({ offset, opacity: towardButton })), timing);
+    entrance.addEventListener("finish", hideDeer, { once: true });
+  }
+
+  function scheduleDeer() {
+    clearInterval(deerTimer);
+    hideDeer();
+    if (saveInvoked || reader.hidden || document.hidden || deerPause.checked || deerReducedMotion.matches) return;
+    deerTimer = setInterval(peekDeer, 30_000);
+  }
+
+  deer.parentElement.addEventListener("click", event => {
+    if (!event.target.closest(".save")) return;
+    saveInvoked = true;
+    scheduleDeer();
+  }, { capture: true });
+  deerPause.addEventListener("change", scheduleDeer);
+  deerReducedMotion.addEventListener("change", scheduleDeer);
+  document.addEventListener("visibilitychange", scheduleDeer);
+
   $("open").addEventListener("click", async () => {
     const button = $("open");
     if ($("prani").hidden) {
@@ -1441,6 +1516,7 @@ function openWaxSeal(action) {
         await render(await readResource(exportUrl, true));
         await opening;
         $("prani").hidden = false;
+        scheduleDeer();
         button.setAttribute("aria-expanded", "true");
         $("open-status").textContent = "";
       } catch (error) {

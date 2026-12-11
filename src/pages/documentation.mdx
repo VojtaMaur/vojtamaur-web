@@ -1616,7 +1616,7 @@ Its `--keep-uncompressed` still keeps a `*-uncompressed.pdf` for plain compressi
 | `medium` | 150 | 80 |
 | `high` | 96 | 60 |
 
-`--image-dpi N` (at least 36) and `--jpeg-quality N` (1–100) independently
+`--image-dpi N` (at least 1) and `--jpeg-quality N` (1–100) independently
 override the preset, including `none`. DPI caps apply to color, grayscale and
 monochrome raster images; text and vectors remain resolution-independent.
 JPEG quality controls Ghostscript's DCT quantization dictionaries and disables
@@ -1630,17 +1630,22 @@ Final processing cannot restore detail already discarded in thumbnail creation.
 Use `--image-dpi 400` when a sharper original thumbnail edition is required.
 
 `--target-size 2M` means strictly below 2,000,000 bytes; `2MiB` means below
-2,097,152 bytes. It starts from the requested preset/overrides, or medium if
-none was selected, tries up to seven descending DPI/quality combinations, and
-refines the first fitting bracket with up to three further trials. Every trial
-reads the same original, avoiding accumulated recompression. Overrides are
-starting ceilings in this mode; automatic trials may reduce them, with a
-36 DPI floor and a quality floor of 30 (or a lower explicitly supplied quality).
-The chosen file has the highest quality along this bounded search that was
-measured to fit; a global quality optimum or exact byte size is not guaranteed.
-The limit applies per PDF in `--separate` mode. If no trial fits, the smallest
-candidate is retained, the manifest records `target_met: false`, a warning is
-printed, and the exporter exits with status 2.
+2,097,152 bytes. The requested preset and overrides set the starting ceilings.
+The default starting preset is medium. An unset dimension starts at 300 DPI
+or JPEG quality 95, respectively, when explicitly using `--compress none`.
+Every trial reads the original. The search uses measured sizes and raster
+stream bytes to adjust its step, can reach 1 DPI and JPEG quality 1, and
+refines the interval after a fit to recover quality. Each configuration runs
+once. The selected file is the highest-quality measured fit along that
+sequence. The limit applies per PDF in `--separate` mode.
+
+The manifest reports stored bytes for image streams, page content, fonts,
+forms and patterns, other streams, and PDF structure. Inline images, if present,
+count toward their containing page or form stream. Bytes outside image streams
+are an estimate of the size pressure from the rest of the document. Stream
+dictionaries and other overhead can vary across trials. If no trial fits,
+the exporter retains the smallest checked candidate, reports its byte
+breakdown, sets `target_met: false`, and exits with status 2.
 
 Ghostscript is required for final compression or PDF/A. Use `--ghostscript PATH`
 if automatic detection fails. PDF/A uses `-dPDFA=2`, an embedded RGB ICC output
@@ -1653,12 +1658,21 @@ another valid RGB ICC profile.
 Page counts, dimensions, public URI links, outline presence and searchable-text
 presence are checked against the original. PDF/A identification, embedded fonts
 (including fonts in form resources), and an embedded ICC output intent are checked too. These structural checks do not establish
-full PDF/A compliance. If veraPDF is available on PATH or in a standard Windows
-installation, its CLI validates the selected candidate explicitly against 2b;
-`--verapdf PATH` can select its executable or `verapdf.bat`. A failed or unusable
-validator report aborts publication of the derivative. When veraPDF is unavailable,
-the exporter explicitly reports that external validation was not performed and
-records `external_validation.status: not_performed`.
+full PDF/A compliance. The veraPDF CLI validates the selected candidate
+explicitly against 2b. The exporter looks on PATH and in common Windows
+installation locations. For a custom location, set `VERAPDF_PATH` or pass
+`--verapdf PATH` with the full path to the CLI executable or `verapdf.bat`.
+For example, in PowerShell:
+
+```powershell
+$env:VERAPDF_PATH = 'E:\veraPDF\verapdf.bat'
+python scripts/export-site-pdf.py --lang cs --pdfa 2b --target-size 6M --require-verapdf
+```
+
+`--require-verapdf` fails before rendering if the CLI cannot be found. A
+failed or unusable validator report aborts publication of the derivative.
+With optional validation and no detected CLI, the exporter issues a warning
+and records `external_validation.status: not_performed`.
 
 On 2026-10-02, the maintainer manually checked the Site (CS), Ultra and Metaweb PDF/A-2b outputs with veraPDF; all three passed validation. Validate each new archival export separately.
 
@@ -1671,14 +1685,6 @@ an existing derivative; always check the command's exit status before archival s
 
 Implementation references: [Ghostscript PDF/A and pdfwrite controls](https://ghostscript.readthedocs.io/en/latest/VectorDevices.html#creating-a-pdf-a-document)
 and [veraPDF CLI validation](https://docs.verapdf.org/cli/validation/).
-Run the regression checks from the project root with:
-
-```bash
-python -B -m unittest discover -s scripts/tests -p test_pdf_export.py -v
-```
-
-These tests do not require Ghostscript or veraPDF. Real conversions additionally
-require the local tools described above.
 
 #### Run all manual exports on Windows
 
@@ -3063,9 +3069,10 @@ npm run export:compact
 npm run export:compact -- --target both --limit all
 npm run export:compact -- --target usb --limit 40
 npm run export:compact -- --target web --limit 100
+npm run export:compact -- --target usb --target-size 38500000
 ```
 
-`--target` accepts `usb`, `web`, or `both`. `--limit` accepts `40`, `100`, or `all`, with `both` as an alias for `all`. On Windows, double-clicking `export-all.bat` runs the compact exporter as step 19 with both targets and both limits. The batch installs the required Python packages and supplies its shared `VOJTAMAUR_EXPORT_TIMESTAMP`.
+`--target` accepts `usb`, `web`, or `both`. `--limit` accepts `40`, `100`, or `all`, with `both` as an alias for `all`. To set a custom inclusive ZIP limit, use `--target-size` with a byte count or a unit such as `38.5M` or `36MiB`. Custom budgets up to 40 MB start from the 40 MB profile. Larger ones start from the 100 MB profile. On Windows, double-clicking `export-all.bat` runs the compact exporter as step 19 with both targets and both limits. The batch installs the required Python packages and supplies its shared `VOJTAMAUR_EXPORT_TIMESTAMP`.
 
 #### Media profiles
 
@@ -3084,11 +3091,11 @@ Ghostscript tries to shrink PDFs of at least 250,000 bytes under `files/`. The e
 #### Build and verification
 
 1. The script runs Astro once per selected target into a temporary staging directory under `exports/`, applies cached English translations, and generates the reconstructable source bundle. The source bundle references the original public media by checksum. The archive carries `images/kurt-godel-rat.jpg` with its original JPEG data and metadata and the reconstructable bundle as `source/vojtamaur-web-source.zip`.
-2. It creates a staging copy per profile, optimizes images and PDFs, and updates references to renamed assets. USB and web builds reuse optimized media when they have the same set of thumbnail paths.
-3. It generates the content indexes, applies USB link rewrites or enriches the web sitemap, and generates the link graph and SHA-256 integrity files. `COMPACT_BUILD.txt` records the profile, instructions, renamed images and recompressed PDFs. The build includes the generated pages, Rosetta exports and demos.
-4. It creates a ZIP using Deflate level 9. If 7-Zip is available, it also tries 15-pass Deflate and selects the smaller ZIP. It verifies the file list and ZIP integrity, enforces the exact byte limit, then publishes the requested ZIPs under `exports/` and prints their SHA-256 hashes.
+2. Each trial optimizes media from the original build and updates references to renamed assets. The two build targets reuse replacements for matching settings and thumbnail sets. The exporter generates the content indexes, applies USB link rewrites or enriches the web sitemap, and generates the link graph and SHA-256 integrity files. `COMPACT_BUILD.txt` records the selected settings, instructions, renamed images and recompressed PDFs. The build includes the generated pages, Rosetta exports and demos.
+3. Each trial builds a ZIP using Deflate level 9 and compares it with 15-pass Deflate if 7-Zip is available. If the measured ZIP exceeds the limit, the exporter lowers the starting media settings, down to one pixel or 1 DPI and quality 1 for eligible media. It refines the settings after finding a fit. The selected ZIP must pass the file-list and CRC checks. If no trial fits, the exporter reports the smallest ZIP and the bytes outside the tracked image and PDF entries, then exits without publishing the requested set.
+4. It publishes the verified ZIPs under `exports/` and prints their SHA-256 hashes.
 
-Names follow `vojtamaur-web-compact-{target}-{limit}mb-{timestamp}.zip`. A standalone run uses one local timestamp for its ZIPs, and a batch run shares its timestamp with the other exports. Extract a USB ZIP and open `index.html` directly. Extract a web ZIP into the root of a static HTTP server.
+Names follow `vojtamaur-web-compact-{target}-{limit}mb-{timestamp}.zip` for standard profiles and use `{bytes}b` in place of `{limit}mb` for custom budgets. A standalone run uses one local timestamp for its ZIPs, and a batch run shares its timestamp with the other exports. Extract a USB ZIP and open `index.html` directly. Extract a web ZIP into the root of a static HTTP server.
 
 ### 9.6.19 Windows Export Manager GUI
 
@@ -4262,6 +4269,7 @@ The following approaches were tested or seriously evaluated but were ultimately 
 - experimental preservation of `vojtamaur.cz` by transmitting its Morse code exports as HTTP requests (e.g. `/dot` and `/dash`), potentially reconstructable from publicly archived server access logs, was considered using the [CDSL dataset](https://github.com/cdsl-research/website-access-logs-public). Following the laboratory's closure, publication of new logs ceased. On 2026-10-13, former member Tomoyuki Koyama was contacted and kindly offered to continue collecting logs if needed, although future public releases remain unconfirmed. The experiment remains unimplemented.
 - publication of text-based content from `vojtamaur.cz` on [Write.as](https://write.as/) was attempted as an additional independent distribution and preservation channel; however, the platform's automated anti-spam system blocked the submission, flagging it as potentially containing excessive backlinks or search engine-oriented content. The exact reason for the rejection was not disclosed. The approach was therefore abandoned.
 - publication of `vojtamaur.cz` via the [Gwit protocol](https://gitlab.com/ivilata/gwit-spec) was evaluated as an additional decentralized distribution and preservation mechanism based on Git repositories and OpenPGP signatures; an attempt to use the Wet client on Windows on 2026-12-02 revealed multiple undeclared dependencies, implementation errors and platform-specific incompatibilities. Further investigation revealed very limited publicly visible development activity, a minimal documented community and no identifiable graphical browser or public web gateway. Given the experimental state of the ecosystem and the fact that much of its intended archival functionality was already covered by existing Git-based distribution and OpenPGP integrity verification mechanisms, the approach was abandoned.
+- republication of the English `Metaweb Article` in the independent electronic magazine [ELPiS](https://elpis.w10.site/) was proposed on 2026-12-11 as an additional independent distribution and preservation channel; the editor responded positively to the material itself but considered its technical and documentary format incompatible with the magazine's educational and entertainment-oriented character, suggesting a more accessible, narrative-driven adaptation. Republication in its original form was therefore not pursued further, although the possibility of submitting an adapted article remains open.
 
 ### 14.3 Temporarily unavailable, blocked, deferred, or pending approaches
 

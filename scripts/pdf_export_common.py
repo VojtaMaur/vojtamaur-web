@@ -6,6 +6,7 @@ Ghostscript; structural checks and veraPDF are read-only.
 from __future__ import annotations
 
 from export_naming import variant_path
+from export_budget import Measurement, fit_budget
 
 import argparse
 import dataclasses
@@ -49,14 +50,16 @@ def add_arguments(parser: argparse.ArgumentParser, *, existing_images=False,
     group.add_argument("--compress", choices=list(PRESETS), default=None,
                        help="Compression preset: none, light (300 DPI/Q90), medium (150/Q80), high (96/Q60). Default: existing export behaviour.")
     if not existing_images:
-        group.add_argument("--image-dpi", type=int, help="Maximum effective raster DPI, at least 36; overrides preset.")
+        group.add_argument("--image-dpi", type=int, help="Maximum effective raster DPI, at least 1; overrides preset.")
         group.add_argument("--jpeg-quality", type=int, help="JPEG quality 1-100; overrides preset.")
     group.add_argument("--target-size", type=target_bytes, metavar="SIZE",
-                       help="Try up to 10 conversions to fit strictly below SIZE (2M = 2,000,000 bytes; 2MiB = 2,097,152). Settings are starting ceilings; exit 2 if unattainable.")
+                       help="Adapt raster compression to fit strictly below SIZE (2M = 2,000,000 bytes; 2MiB = 2,097,152). Settings are starting ceilings; exit 2 if unattainable.")
     if not existing_ghostscript:
         group.add_argument("--ghostscript", help="Ghostscript executable; normally detected.")
     group.add_argument("--icc-profile", help="RGB ICC output profile for PDF/A; normally Ghostscript's srgb.icc.")
-    group.add_argument("--verapdf", help="veraPDF CLI executable or .bat; normally detected. A failed validation aborts publication of the derivative.")
+    group.add_argument("--verapdf", help="veraPDF CLI executable or .bat; also configurable with VERAPDF_PATH.")
+    group.add_argument("--require-verapdf", action="store_true",
+                       help="Require external PDF/A validation before publishing the derivative.")
 
 
 def find_tool(explicit: str | None, names: tuple[str, ...]) -> Path | None:
@@ -84,6 +87,24 @@ def find_ghostscript(explicit: str | None) -> Path | None:
     return sorted(candidates, reverse=True)[0].resolve() if candidates else None
 
 
+def find_verapdf(explicit: str | None) -> Path | None:
+    found = find_tool(explicit or os.environ.get("VERAPDF_PATH"), ("verapdf", "verapdf.bat"))
+    if found or os.name != "nt":
+        return found
+    roots = [Path.home()]
+    for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        if folder := os.environ.get(variable):
+            roots.append(Path(folder))
+            if variable == "LOCALAPPDATA":
+                roots.append(Path(folder) / "Programs")
+    for root in roots:
+        for pattern in ("*vera*/verapdf.bat", "*vera*/bin/verapdf.bat"):
+            for path in sorted(root.glob(pattern)):
+                if path.is_file():
+                    return path.resolve()
+    return None
+
+
 def find_icc(gs: Path, explicit: str | None) -> Path:
     candidates = [Path(explicit).expanduser()] if explicit else [
         gs.parent.parent / "iccprofiles/srgb.icc",
@@ -106,18 +127,28 @@ class Settings:
     quality: int | None
 
 
+def target_settings(start: Settings):
+    dpi, quality = start.dpi or 300, start.quality or 95
+    # Keep one step per DPI for normal settings. A percentage grid also
+    # prevents excessive trials when someone supplies a very high ceiling.
+    steps = max(1, min(100, max(dpi, quality) - 1))
+    for step in range(steps, -1, -1):
+        scale = step / steps
+        yield Settings(1 + round((dpi - 1) * scale), 1 + round((quality - 1) * scale))
+
+
 def prepare(args: argparse.Namespace, *, ultra=False) -> None:
     """Validate before rendering and retain the legacy defaults for plain runs."""
     explicit_dpi, explicit_q = args.image_dpi, args.jpeg_quality
-    if explicit_dpi is not None and explicit_dpi < 36:
-        raise SystemExit("--image-dpi must be at least 36.")
+    if explicit_dpi is not None and explicit_dpi < 1:
+        raise SystemExit("--image-dpi must be at least 1.")
     if explicit_q is not None and not 1 <= explicit_q <= 100:
         raise SystemExit("--jpeg-quality must be between 1 and 100.")
     legacy = getattr(args, "pdf_quality", "archive")
     if args.compress is not None and legacy != "archive":
         raise SystemExit("Choose either --compress or legacy --pdf-quality, not both.")
-    if (args.icc_profile or args.verapdf) and not args.pdfa:
-        raise SystemExit("--icc-profile and --verapdf require --pdfa 2b.")
+    if (args.icc_profile or args.verapdf or args.require_verapdf) and not args.pdfa:
+        raise SystemExit("--icc-profile, --verapdf and --require-verapdf require --pdfa 2b.")
     preset = args.compress
     if preset is None:
         dpi, quality = LEGACY[legacy]
@@ -138,14 +169,9 @@ def prepare(args: argparse.Namespace, *, ultra=False) -> None:
     if needs_gs and not args._ghostscript:
         raise SystemExit("Ghostscript is required for PDF/A or compression. Install it or pass --ghostscript PATH.")
     args._icc = find_icc(args._ghostscript, args.icc_profile) if args.pdfa else None
-    args._verapdf = find_tool(args.verapdf, ("verapdf", "verapdf.bat")) if args.pdfa else None
-    if args.pdfa and args._verapdf is None and os.name == "nt":
-        for root in (Path(os.environ.get("ProgramFiles", "C:/Program Files")),
-                     Path(os.environ.get("LOCALAPPDATA", "C:/nonexistent"))):
-            candidates = list(root.glob("*vera*/verapdf.bat"))
-            if candidates:
-                args._verapdf = candidates[0].resolve()
-                break
+    args._verapdf = find_verapdf(args.verapdf) if args.pdfa else None
+    if args.require_verapdf and args._verapdf is None:
+        raise SystemExit("veraPDF is required. Install its CLI or pass --verapdf PATH.")
     if ultra:
         # Existing thumbnail options still affect the original render. New
         # presets/target only affect final processing, preserving its baseline.
@@ -168,6 +194,56 @@ def inspect(path: Path) -> dict:
         [round(float(x), 2) for x in page.mediabox] for page in reader.pages],
         "uri_links": sorted(links), "outline_items": len(reader.outline),
         "has_text": any(bool(page.extract_text().strip()) for page in reader.pages)}
+
+
+def size_breakdown(path: Path) -> dict[str, int]:
+    """Account for stored bytes, counting a shared stream only once."""
+    from pypdf import PdfReader
+    from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, StreamObject
+
+    reader = PdfReader(path)
+    buckets = {key: 0 for key in ("image_streams", "page_content", "font_data",
+                                 "forms_and_patterns", "other_streams", "pdf_structure")}
+    owners = {}
+
+    def mark(ref, bucket):
+        if isinstance(ref, IndirectObject):
+            owners[(ref.generation, ref.idnum)] = bucket
+        if isinstance(ref, (ArrayObject, IndirectObject)):
+            resolved = ref.get_object()
+            if isinstance(resolved, ArrayObject):
+                for item in resolved:
+                    mark(item, bucket)
+
+    for page in reader.pages:
+        mark(page.get("/Contents"), "page_content")
+    keys = [(gen, number) for gen, offsets in reader.xref.items() if gen != 65535
+            for number in offsets if number]
+    streams = {}
+    for generation, number in dict.fromkeys([*keys, *((0, n) for n in reader.xref_objStm)]):
+        obj = IndirectObject(number, generation, reader).get_object()
+        if isinstance(obj, DictionaryObject):
+            for key in ("/FontFile", "/FontFile2", "/FontFile3", "/ToUnicode", "/CIDToGIDMap", "/CIDSet"):
+                if key in obj:
+                    mark(obj.get(key), "font_data")
+        # get_data() decodes the stream. _data is its stored, encoded payload.
+        if isinstance(obj, StreamObject):
+            streams[(generation, number)] = obj
+    for key, stream in streams.items():
+        subtype = stream.get("/Subtype")
+        bucket = owners.get(key, "other_streams")
+        if subtype == "/Image":
+            bucket = "image_streams"
+        elif subtype == "/Form" or stream.get("/Type") == "/Pattern":
+            bucket = "forms_and_patterns"
+        elif stream.get("/Type") in ("/ObjStm", "/XRef"):
+            bucket = "pdf_structure"
+        buckets[bucket] += len(stream._data)
+    # Non-stream objects, headers, stream dictionaries, and trailers.
+    size = path.stat().st_size
+    buckets["pdf_structure"] += size - sum(buckets.values())
+    buckets["outside_image_streams"] = size - buckets["image_streams"]
+    return buckets
 
 
 def check_conversion(source_info: dict, output: Path, *, pdfa: bool) -> dict:
@@ -310,45 +386,28 @@ def process(original: Path, args) -> list[dict]:
                 "[{Catalog} << /OutputIntents [{OutputIntent_PDFA}] >> /PUT pdfmark\n",
                 encoding="ascii")
         trials = []
-        best = None
-        last_failed = 1.0
-        first_passed = None
+        candidates = {}
 
-        def attempt(factor: float):
-            trial_settings = settings if factor == 1 else Settings(
-                max(36, round(settings.dpi * factor)),
-                max(min(30, settings.quality), round(settings.quality * factor)))
+        def attempt(trial_settings: Settings) -> Measurement:
             output = directory / f"trial-{len(trials)+1}.pdf"
             convert(original, output, trial_settings, args, prefix)
             size = output.stat().st_size
-            trials.append({"image_dpi": trial_settings.dpi, "jpeg_quality": trial_settings.quality, "bytes": size})
+            stats = size_breakdown(output) if args.target_size else None
+            trial = {"image_dpi": trial_settings.dpi, "jpeg_quality": trial_settings.quality, "bytes": size}
+            if stats is not None:
+                trial["size_breakdown"] = stats
+            trials.append(trial)
+            candidates[trial_settings] = output, size, stats
             print(f"[pdf{'a-2b' if args.pdfa else ''}] attempt {len(trials)}: DPI {trial_settings.dpi}, JPEG {trial_settings.quality}, {size:,} bytes")
-            return output, size, trial_settings
+            return Measurement(size, stats["image_streams"] if stats is not None else None)
 
-        factors = (1.0, 0.9, 0.8, 0.7, 0.6, 0.45, 0.3) if args.target_size else (1.0,)
-        smallest = None
-        for factor in factors:
-            candidate = attempt(factor)
-            if smallest is None or candidate[1] < smallest[1]:
-                smallest = candidate
-            if args.target_size is None or candidate[1] < args.target_size:
-                best, first_passed = candidate, factor
-                break
-            last_failed = factor
-        # Refine the first successful quality bracket without assuming that
-        # file size is perfectly monotonic. Only measured fitting trials win.
-        if best is not None and first_passed != 1.0 and args.target_size:
-            low, high = first_passed, last_failed
-            for _ in range(3):
-                factor = (low+high)/2
-                candidate = attempt(factor)
-                if candidate[1] < args.target_size:
-                    best, low = candidate, factor
-                else:
-                    high = factor
-        met = args.target_size is None or best is not None
-        selected = best or smallest
-        selected_path, size, final_settings = selected
+        if args.target_size is None:
+            final_settings = settings
+            attempt(settings)
+        else:
+            final_settings = fit_budget(target_settings(settings), args.target_size - 1, attempt)
+        selected_path, size, breakdown = candidates[final_settings]
+        met = args.target_size is None or size < args.target_size
         checks = check_conversion(source_info, selected_path, pdfa=bool(args.pdfa))
         validation = validate_pdfa(selected_path, args) if args.pdfa else None
         if not args.pdfa and getattr(args, "keep_uncompressed", False):
@@ -360,10 +419,18 @@ def process(original: Path, args) -> list[dict]:
               "compression": dataclasses.asdict(final_settings), "target_bytes": args.target_size,
               "target_met": met, "trials": trials, "checks": checks,
               "external_validation": validation}
+    if breakdown is not None:
+        record["size_breakdown"] = breakdown
     args._pdf_records.append(record)
     if not met:
         args._target_failed = True
         print(f"[warn] Target < {args.target_size:,} bytes was not reached; smallest trial saved ({size:,} bytes). Exit status 2.", file=sys.stderr)
+        print(
+            "[pdf] Stored bytes: "
+            + ", ".join(f"{key.replace('_', ' ')} {value:,}" for key, value in breakdown.items())
+            + ". Inline images, if present, count with their containing streams.",
+            file=sys.stderr,
+        )
     print(f"[output] {destination} ({size:,} bytes)")
     if args.pdfa and not args.no_manifest:
         destination.with_suffix(".manifest.json").write_text(

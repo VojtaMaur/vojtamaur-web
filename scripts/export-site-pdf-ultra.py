@@ -262,8 +262,8 @@ def validate_args(args: argparse.Namespace) -> None:
         raise SystemExit("--thumbnail-width-mm must be between 3 and 80.")
     if not 3.0 <= args.thumbnail_height_mm <= 80.0:
         raise SystemExit("--thumbnail-height-mm must be between 3 and 80.")
-    if args.image_dpi < 36:
-        raise SystemExit("--image-dpi must be at least 36.")
+    if args.image_dpi < 1:
+        raise SystemExit("--image-dpi must be at least 1.")
     if not 1 <= args.jpeg_quality <= 100:
         raise SystemExit("--jpeg-quality must be between 1 and 100.")
     for name in ("margin", "column_gap"):

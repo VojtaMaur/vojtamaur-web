@@ -390,12 +390,13 @@ none|light|medium|high`, `--image-dpi`, `--jpeg-quality`, and `--target-size`:
 python scripts/export-site-pdf-ultra.py --pdfa 2b --compress medium --target-size 2M
 ```
 
-Final processing requires Ghostscript; PDF/A also requires an RGB ICC profile,
-normally detected from its installation. veraPDF is used when available; otherwise
-the exporter explicitly reports that external PDF/A validation was not performed.
+Final processing requires Ghostscript. PDF/A also requires an RGB ICC profile,
+normally detected from the Ghostscript installation. Use `--require-verapdf` to
+require external validation and `--verapdf PATH` or `VERAPDF_PATH` for a custom
+veraPDF installation.
 Ordinary PDF remains the default, and `export-all.bat` does not request PDF/A.
-See documentation section 9.6.5 for presets, override semantics, validation and
-the bounded target-size search (status 2 when the limit cannot be reached).
+See documentation section 9.6.5 for presets, adaptive quality selection and the
+PDF byte breakdown reported when the target cannot be reached (status 2).
 
 ## Gallery image exports
 

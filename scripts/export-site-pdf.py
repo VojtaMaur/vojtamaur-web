@@ -1192,8 +1192,8 @@ def compress_pdf(
         args.jpeg_quality if args.jpeg_quality is not None else defaults["jpeg_quality"]
     )
 
-    if dpi < 36:
-        raise SystemExit("--image-dpi must be at least 36.")
+    if dpi < 1:
+        raise SystemExit("--image-dpi must be at least 1.")
     if not 1 <= jpeg_quality <= 100:
         raise SystemExit("--jpeg-quality must be between 1 and 100.")
 

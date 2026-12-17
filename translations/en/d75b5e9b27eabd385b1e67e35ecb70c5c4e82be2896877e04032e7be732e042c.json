@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "hash": "d75b5e9b27eabd385b1e67e35ecb70c5c4e82be2896877e04032e7be732e042c",
+  "purpose": "html-region",
+  "page": "/en/aplikace-google/",
+  "sourceLang": "CS",
+  "targetLang": "EN-US",
+  "glossaryRevision": "c3db629006faa66de835f9f8a955c2f9739373e5160ed8eefe76b894c2ea7368",
+  "glossaryId": "11dc9486-d7c2-48d1-9fa5-abd6eef074ed",
+  "deepl": {
+    "tagHandling": "html",
+    "tagHandlingVersion": "v2",
+    "splitSentences": "nonewlines",
+    "preserveFormatting": true,
+    "minRequestIntervalMs": 1200,
+    "retryAttempts": 8,
+    "retryBaseDelayMs": 2000,
+    "retryMaxDelayMs": 60000
+  },
+  "selectorPolicyRevision": 2,
+  "manual": false,
+  "locked": false,
+  "edited": false,
+  "editedAt": null,
+  "editedBy": null,
+  "sourceFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Aplikace Google</h1> <p class=\"post-meta\"> November 2016 </p> </div> <div class=\"post-body\"> <p>Toto krátké video je reference na nesmyslné oprávnění mobilní aplikace Google (aplikace je předinstalovaná nejen v telefonech Samsung, a na svém telefonu ji dokonce nemůžu odinstalovat). Přehled oprávnění jsem našel v telefonu vybaveném operačním systémem Android v <span data-i18n-protected=\"p0\" translate=\"no\" class=\"notranslate\"></span>.</p>\n<span data-i18n-protected=\"p1\" translate=\"no\" class=\"notranslate\"></span> </div> ",
+  "translatedFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Google App</h1> <p class=\"post-meta\"> November 2016 </p> </div> <div class=\"post-body\"> <p>This short video highlights the nonsensical permissions of the Google App (the app comes pre-installed not only on Samsung phones, and I can’t even uninstall it from my phone). I found the permissions overview on a phone running the Android operating system at <span data-i18n-protected=\"p0\" translate=\"no\" class=\"notranslate\"></span>.</p>\n<span data-i18n-protected=\"p1\" translate=\"no\" class=\"notranslate\"></span> </div> ",
+  "createdAt": "2026-12-14T09:54:02.777Z"
+}

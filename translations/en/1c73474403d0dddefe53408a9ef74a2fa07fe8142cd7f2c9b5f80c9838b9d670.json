@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "hash": "1c73474403d0dddefe53408a9ef74a2fa07fe8142cd7f2c9b5f80c9838b9d670",
+  "purpose": "html-region",
+  "page": "/en/tank/",
+  "sourceLang": "CS",
+  "targetLang": "EN-US",
+  "glossaryRevision": "none",
+  "glossaryId": "11dc9486-d7c2-48d1-9fa5-abd6eef074ed",
+  "deepl": {
+    "tagHandling": "html",
+    "tagHandlingVersion": "v2",
+    "splitSentences": "nonewlines",
+    "preserveFormatting": true,
+    "minRequestIntervalMs": 1200,
+    "retryAttempts": 8,
+    "retryBaseDelayMs": 2000,
+    "retryMaxDelayMs": 60000
+  },
+  "selectorPolicyRevision": 2,
+  "manual": false,
+  "locked": false,
+  "edited": false,
+  "editedAt": null,
+  "editedBy": null,
+  "sourceFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Tank</h1> <p class=\"post-meta\"> April 2017 </p> </div> <div class=\"post-body\"> <div class=\"media-row media-row--bordered\"> <div class=\"media-row__item\"> <a href=\"/images/tank-obr-1.jpg\"> <img src=\"/images/tank-obr-1.jpg\" alt=\"původní nezměněná fotografie\"> </a>   </div><div class=\"media-row__item\"> <a href=\"/images/tank-obr-2.jpg\"> <img src=\"/images/tank-obr-2.jpg\" alt=\"fotografie po úpravě\"> </a>   </div><div class=\"media-row__item\">  <span data-i18n-protected=\"p0\" translate=\"no\" class=\"notranslate\"></span>  </div> </div>\n<p>V prosinci 2012 jsem v Izraeli v Negevské poušti vyfotil bojový tank. Soubor JPEG jsem otevřel v textovém editoru v kódování ANSI a všechny zobrazené hvězdičky (*) jsem nahradil křížky (†). Takto pozměněnou fotografii jsem znovu uložil.</p> </div> ",
+  "translatedFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Tank</h1> <p class=\"post-meta\"> April 2017 </p> </div> <div class=\"post-body\"> <div class=\"media-row media-row--bordered\"> <div class=\"media-row__item\"> <a href=\"/images/tank-obr-1.jpg\"> <img src=\"/images/tank-obr-1.jpg\" alt=\"původní nezměněná fotografie\"> </a>   </div><div class=\"media-row__item\"> <a href=\"/images/tank-obr-2.jpg\"> <img src=\"/images/tank-obr-2.jpg\" alt=\"fotografie po úpravě\"> </a>   </div><div class=\"media-row__item\">  <span data-i18n-protected=\"p0\" translate=\"no\" class=\"notranslate\"></span>  </div> </div>\n<p>In December 2012, I photographed a battle tank in the Negev Desert in Israel. I opened the JPEG file in a text editor using ANSI encoding and replaced all the asterisks (*) with crosses (†). I then saved the modified photo.</p> </div> ",
+  "createdAt": "2026-12-16T09:36:52.150Z"
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "hash": "894b8c55bed76079d54429a92bfdc4af72d5d66c70ccd6269c36108b0183fa6e",
+  "purpose": "html-region",
+  "page": "/en/barevny-prumer/",
+  "sourceLang": "CS",
+  "targetLang": "EN-US",
+  "glossaryRevision": "78c58f2a402b2cd71cc12b43b5d64aa310393c30f47805ace7c30f603a65275f",
+  "glossaryId": "11dc9486-d7c2-48d1-9fa5-abd6eef074ed",
+  "deepl": {
+    "tagHandling": "html",
+    "tagHandlingVersion": "v2",
+    "splitSentences": "nonewlines",
+    "preserveFormatting": true,
+    "minRequestIntervalMs": 1200,
+    "retryAttempts": 8,
+    "retryBaseDelayMs": 2000,
+    "retryMaxDelayMs": 60000
+  },
+  "selectorPolicyRevision": 2,
+  "manual": false,
+  "locked": false,
+  "edited": false,
+  "editedAt": null,
+  "editedBy": null,
+  "sourceFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Barevný průměr</h1> <p class=\"post-meta\"> April 2017 </p> </div> <div class=\"post-body\"> <p>V levé části obrazu je rastr o rozměrech 34 × 34 pixelů, vytvořený z 1 156 fotografií. Každý barevný pixel reprezentuje průměrnou barvu jednotlivé fotografie z daného státu.\nNa pravé části obrazu je průměrná barva všech pixelů z levé části, tedy průměrná barva všech fotografií z daného státu.</p>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-1.png\"> <img src=\"/images/barevny-prumer-obr-1.png\" alt=\"Česká republika\"> </a> <figcaption>Česká republika</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-2.jpg\"> <img src=\"/images/barevny-prumer-obr-2.jpg\" alt=\"Čína\"> </a> <figcaption>Čína</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-3.jpg\"> <img src=\"/images/barevny-prumer-obr-3.jpg\" alt=\"Ekvádor\"> </a> <figcaption>Ekvádor</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-4.jpg\"> <img src=\"/images/barevny-prumer-obr-4.jpg\" alt=\"Keňa\"> </a> <figcaption>Keňa</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-5.jpg\"> <img src=\"/images/barevny-prumer-obr-5.jpg\" alt=\"Mexiko\"> </a> <figcaption>Mexiko</figcaption> </figure> </div> ",
+  "translatedFragment": " <div class=\"post-header\">  <h1 class=\"post-title\">Color Average</h1> <p class=\"post-meta\"> April 2017 </p> </div> <div class=\"post-body\"> <p>On the left side of the image is a 34 × 34-pixel grid created from 1,156 photographs. Each colored pixel represents the average color of a single photograph from a given country.\nOn the right side of the image is the average color of all pixels from the left side—that is, the average color of all photographs from that country.</p>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-1.png\"> <img src=\"/images/barevny-prumer-obr-1.png\" alt=\"Česká republika\"> </a> <figcaption>Czech Republic</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-2.jpg\"> <img src=\"/images/barevny-prumer-obr-2.jpg\" alt=\"Čína\"> </a> <figcaption>China</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-3.jpg\"> <img src=\"/images/barevny-prumer-obr-3.jpg\" alt=\"Ekvádor\"> </a> <figcaption>Ecuador</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-4.jpg\"> <img src=\"/images/barevny-prumer-obr-4.jpg\" alt=\"Keňa\"> </a> <figcaption>Kenya</figcaption> </figure>\n<figure class=\"figure figure--full figure--center \"> <a href=\"/images/barevny-prumer-obr-5.jpg\"> <img src=\"/images/barevny-prumer-obr-5.jpg\" alt=\"Mexiko\"> </a> <figcaption>Mexico</figcaption> </figure> </div> ",
+  "createdAt": "2026-12-17T09:46:49.928Z"
+}

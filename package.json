@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
+    "test:i18n": "node --test scripts/en-postprocess.test.mjs",
     "test:integrity": "node --test scripts/build-hash-history.test.mjs",
     "test:morse": "python -B -m unittest discover -s tests -p test_morse_export.py",
     "build": "npm run build:web",

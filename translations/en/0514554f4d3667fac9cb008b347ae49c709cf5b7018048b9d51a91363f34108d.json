@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 3,
+  "hash": "0514554f4d3667fac9cb008b347ae49c709cf5b7018048b9d51a91363f34108d",
+  "purpose": "html-fragment",
+  "page": "/en/koncepty/",
+  "sourceLang": "CS",
+  "targetLang": "EN-US",
+  "glossaryRevision": "none",
+  "glossaryId": "11dc9486-d7c2-48d1-9fa5-abd6eef074ed",
+  "deepl": {
+    "tagHandling": "html",
+    "tagHandlingVersion": "v2",
+    "splitSentences": "nonewlines",
+    "preserveFormatting": true,
+    "minRequestIntervalMs": 1200,
+    "retryAttempts": 8,
+    "retryBaseDelayMs": 2000,
+    "retryMaxDelayMs": 60000
+  },
+  "selectorPolicyRevision": 2,
+  "manual": true,
+  "locked": false,
+  "edited": true,
+  "editedAt": "2026-12-17T13:46:53.443Z",
+  "editedBy": null,
+  "migratedFrom": "789aa7dd2b2eefa2a5a0913182b49b8d99b83f0a7d5ce110fb17d3c543ab86f2",
+  "sourceFragment": "Nevím, kolik mi bylo let, ale pamatuji si, že jsem jel na kole a náhle před sebou uviděl ploštici. V tom krátkém okamžiku mě nenapadlo nic lepšího než se ji pokusit přejet (ani jsem si nemyslel, že to vyjde). A přejel jsem ji. Potom mi to bylo opravdu hodně líto. Od té doby jsem nikdy bezdůvodně fyzicky nepoškodil žádný jiný organismus.",
+  "translatedFragment": "I don’t know how old I was, but I remember riding my bike and suddenly seeing a bug in front of me. In that brief moment, I couldn’t think of anything better than trying to run it over (I didn’t even think it would work). And I ran it over. Afterward, I felt really, really sorry about it. Since then, I’ve never physically harmed any other living thing without a good reason.",
+  "createdAt": "2026-12-17T13:46:53.444Z"
+}

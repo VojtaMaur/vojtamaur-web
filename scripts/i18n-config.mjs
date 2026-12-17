@@ -26,7 +26,7 @@ export const i18nConfig = {
   translateAttributes: [],
 
   // Guardrail below DeepL's 128 KiB request-body limit.
-  // If a page hits this, split the article manually or implement H2-level chunking.
+  // Split or protect a single oversized block if it reaches this limit.
   maxFragmentBytes: 80_000,
 
   deepl: {
@@ -45,14 +45,16 @@ export const i18nConfig = {
   },
 
   // The TSV file is the canonical glossary source. Its SHA-256 hash is used
-  // automatically as the glossary/cache revision, so no manual v1/v2 bump.
+  // for remote sync. Fragment keys hash only applicable rows.
   glossary: {
     enabled: true,
     name: "vojtamaur.cz CS-EN",
     sourceFile: "translations/glossary-cs-en.tsv",
+    legacySource: "../translations/glossary-cs-en.legacy.tsv",
     stateFile: "translations/glossary-cs-en.state.json"
   },
 
   hashSchemaVersion: 2,
+  fragmentSchemaVersion: 3,
   selectorPolicyRevision: 2
 };

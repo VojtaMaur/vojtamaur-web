@@ -3368,7 +3368,7 @@ The project has an English version generated at build time. The Czech MDX files 
 There are two separate translation layers:
 
 - **Manual UI translation** – stable interface text is kept in `src/lib/i18n.ts`. This covers the header, section names, homepage text, and other short visible strings. The small Czech/English labels inside `OpenPgpContact.astro` are a deliberate local exception because the component shares one cryptographic payload between both homepage variants.
-- **Automatic content translation** – article body regions are translated after `astro build` by `scripts/en-postprocess.mjs`. The translated fragments are cached in `translations/en/`.
+- **Automatic content translation** – after `astro build`, `scripts/en-postprocess.mjs` applies English translations to the marked HTML regions. Translations are reused by fragment from `translations/en/`.
 
 This separation is intentional. UI text is small and highly visible, so it is translated manually. Article content is larger and less convenient to maintain twice, so it is translated automatically.
 
@@ -3420,11 +3420,12 @@ glossary: {
   enabled: true,
   name: "vojtamaur.cz CS-EN",
   sourceFile: "translations/glossary-cs-en.tsv",
+  legacySource: "../translations/glossary-cs-en.legacy.tsv",
   stateFile: "translations/glossary-cs-en.state.json"
 }
 ```
 
-During a `build:*:translate` run, `scripts/en-postprocess.mjs`:
+The postprocess always reads the local glossary. A `build:*:translate` run with a cache miss first synchronizes it with DeepL:
 
 1. loads and validates the local TSV file
 2. reuses the remote DeepL glossary ID recorded in `translations/glossary-cs-en.state.json` when possible
@@ -3469,47 +3470,40 @@ The key must never be committed to the repository, embedded in client-side JavaS
 
 ### 11.3 Web translation commands
 
-Recommended workflow after changing content:
+Start by rendering Astro output and inspecting the translation plan. Run these commands from the project root in PowerShell.
 
-```bat
-cd F:\vojtamaur-web
-set "DEEPL_AUTH_KEY=YOUR_DEEPL_KEY"
+```powershell
+npx astro build
+node scripts/en-postprocess.mjs --dry-run --report-misses
+```
+
+The dry run reads the new Astro output in `dist/` and reports estimated misses. It leaves HTML, translations and glossary state untouched. It also honors `DIST_DIR` when you stage a build elsewhere. Run it on freshly rendered Astro output, since the postprocess reads the Czech source text from the English routes.
+
+Review the missing fragments and set an optional per-build ceiling before filling the cache. Pick a limit that fits the remaining quota.
+
+```powershell
+$env:EN_MAX_BILLED_CHARACTERS = "10000"
 npm run build:web:translate
 npm run build:web:strict
 npm run preview
 ```
 
-Meaning:
-
-- `npm run build:web:translate` fills missing translation cache entries and writes translated EN HTML into `dist/`.
-- `npm run build:web:strict` checks that no translated EN fragment is missing.
-- `npm run preview` shows the finished build output.
-
-For normal rebuilds with an already complete cache, `npm run build:web` can be enough. Before publishing, `npm run build:web:strict` is the safer check.
-
-To force a full retranslation, use:
-
-```bat
-npm run build:web:refresh
-```
-
-This should be used carefully because it can change existing English output even if the Czech source text did not change. It is not a cache cleanup command.
-
-To inspect unused English translation cache files without deleting them, use:
-
-```bat
-npm run build:web:prune:dry
-```
-
-To delete unused, unprotected English translation cache files, use:
-
-```bat
-npm run build:web:prune
-```
-
-The prune commands run the strict workflow, so they should only be used when the translation cache is already complete.
+- `npm run build:web` uses the cache. Pages with missing English text retain Czech in those fragments and receive `noindex`.
+- `npm run build:web:translate` fills cache misses and writes translated English HTML.
+- `npm run build:web:strict` fails if any English fragment or description still needs a translation.
+- `npm run build:web:refresh` requests fresh translations for unprotected entries. Use it only when you intend to spend quota on existing translations.
+- `npm run build:web:prune:dry` lists unused cache entries eligible for pruning. See section 11.6 before deleting anything.
 
 ### 11.4 USB translation commands
+
+To inspect the USB translation plan in PowerShell, render the portable HTML and run the postprocess before link rewriting:
+
+```powershell
+$env:BUILD_TARGET = "usb"
+npx astro build
+node scripts/en-postprocess.mjs --dry-run --report-misses
+Remove-Item Env:BUILD_TARGET
+```
 
 For the portable build with missing translation generation:
 
@@ -3541,26 +3535,33 @@ The USB wrapper scripts run `usb-rewrite.mjs` even if the translation postproces
 
 ### 11.5 Translation cache
 
-Translation cache files are stored in:
+The content postprocess translates headings, paragraphs, list items, table cells, captions and runs of text inside other HTML containers. Inline tags such as links and emphasis stay with their sentence. Structural elements such as `<hr>` stay in the rendered document and have no translation entry.
 
-```text
-translations/en/
+Fragment filenames in `translations/en/` are SHA-256 keys. A key combines the English route, purpose, fragment schema, language direction, DeepL options, selector policy, applicable glossary rows and canonical source payload. Article order and the request's optional context are outside the key. An unchanged fragment can move within its article and keep its entry. Only the fragment that contains a typo needs a new translation. The Czech article title and bounded excerpts provide additional DeepL context without incurring billed characters. [DeepL Translate API](https://developers.deepl.com/api-reference/translate/request-translation)
+
+The payload contains source text, the original types of inline tags and markers numbered locally inside each fragment. The postprocess restores attributes and protected elements from the current HTML. This keeps changed URLs, generated IDs and media paths current even when their visible text has a cache hit. Changes to translated text or inline tag structure can change the key. A glossary change invalidates fragments matching the affected Czech terms. The English meta description has a separate cache entry and retains its previous key format. WEB and USB share fragment keys because the postprocess runs before portable link rewriting.
+
+#### 11.5.1 Migration from whole-region entries
+
+The postprocess can use paid-for schema 2 whole-region translations on the first build. It verifies the old source and aligns corresponding HTML blocks with compatible structure, inline markers and attributes. An exact older region takes precedence over historical revisions. Only independently compatible pieces enter the fragment cache. The migration checks legacy lines for compatible boundaries and anchors, and preserves distinct translations of identical Czech text by occurrence when the exact original structure is available. For historical entries, the frozen `translations/glossary-cs-en.legacy.tsv` lets the postprocess verify the glossary used for reusable pieces after the active glossary changes.
+
+Ambiguities are reported with the route and old cache hash. If a matching whole-region translation can be applied safely, the postprocess can use it for the unchanged region. Otherwise an unmatched fragment is reported as a miss. An ordinary or strict build can use these translations directly without generating new files. To materialize compatible entries for freshly rendered Astro output, run:
+
+```powershell
+node scripts/en-postprocess.mjs --migrate-cache --report-misses
 ```
 
-Each cache entry contains the original source fragment, the translated fragment, and metadata about the translation configuration. The cache key is derived from the route, purpose, source fragment, language direction, DeepL options, selector policy revision, and any glossary rows that apply to the fragment.
+Migration mode may add cache files. It leaves older files and rendered HTML intact and makes no DeepL calls. Protected metadata is carried into migrated entries. Older whole-region entries remain available to migration and pruning keeps them. Retain the cache with the project source and source bundles.
 
-Practical consequences:
+#### 11.5.2 Usage diagnostics and budget
 
-- unchanged content is not sent to DeepL again
-- changed Czech content gets a new cache key
-- changes to link attributes in unprotected translated HTML also change its cache key, even when the visible Czech text stays the same; the corresponding source and translated fragments must both match the updated link behavior
-- changing a glossary entry invalidates fragments that contain its Czech source term
-- changing an unrelated glossary entry does not invalidate every translated page
-- changing other translation policy can invalidate old cache entries
-- old cache entries can remain in `translations/en/` after content changes unless the cache is pruned
-- deleting `translations/en/` forces translation generation from scratch and should not be used as routine cleanup
+The summary and per-route rows show cache hits and misses, the hit rate, translation HTTP attempts, estimated characters served by cache, estimated characters for new translations, and DeepL's reported billable characters. Visible source text is counted in Unicode code points for estimates. The new-character estimate counts repeated misses for the same key once per route. Actual usage comes from `billed_characters` returned by DeepL with `show_billed_characters=true`. If a response or billing data is missing, the log records the uncertainty separately.
 
-The cache is part of the project source, not a public runtime dependency. The published site uses the finished HTML in `dist/`.
+The JSONL history defaults to `translations/usage.jsonl`. Set `EN_USAGE_LOG` to a persistent path when the build workspace is temporary. Each `translation-request` record identifies a request attempt, route, fragment hashes and billing outcome. Each `run` record summarizes an entire pass and shares its `runId` with that pass's request records. When summing consumption across builds, choose one of the two record types to avoid counting the same charges twice. The default file is excluded from Git and source packages.
+
+`--dry-run` (or `EN_DRY_RUN=1`) reports the planned work without contacting DeepL. Add `--report-misses` (or `EN_REPORT_MISSES=1`) for route, purpose, hash, and a short Czech excerpt. Use the same translation mode when previewing an explicit refresh. JSONL records are written in dry-run and migration modes too.
+
+`EN_MAX_BILLED_CHARACTERS` is optional and accepts a non-negative integer. Before any translation request, the build compares the configured value with a conservative upper bound for the planned source payloads, including markup. During translation it checks the remaining budget before each attempt and reserves capacity for responses whose billing could not be verified. The run log keeps the estimate, the guardrail and reported charges distinct.
 
 ### 11.6 Translation cache pruning
 
@@ -3580,7 +3581,7 @@ npm run build:usb:prune:dry
 npm run build:usb:prune
 ```
 
-The dry-run command must be checked first. It prints files that would be deleted and reports a summary such as `cache-kept`, `cache-would-delete`, `cache-locked-kept`, and `cache-invalid-kept`. The non-dry command deletes only unused cache files that are not protected.
+The dry-run command must be checked first. It prints files that would be deleted and reports a summary such as `cache-kept`, `cache-would-delete`, `cache-locked-kept`, and `cache-invalid-kept`. The non-dry command deletes eligible unused cache files after the translation pass succeeds.
 
 A cache file is kept during pruning when at least one of these is true:
 
@@ -3620,65 +3621,14 @@ In some cases, `npm run dev` may correctly display manually translated UI elemen
 
 To verify the real final translated output, use:
 
-    npm run build:web:translate
+    npm run build:web:strict
     npm run preview
 	
 ### 11.8 MDX hard line breaks inside translated paragraphs
 
-Avoid using Markdown hard line breaks between a bold pseudo-heading and the text that follows it in translated article content.
+Each explicit `<br>` is a fixed translation boundary. Text on either side is sent as separate DeepL text items. Consecutive breaks and empty lines stay in the source markup. When a link or formatting element spans a line break, the postprocess rejoins the translated lines inside the same element. It validates inline markers and restores the current attributes before writing HTML.
 
-Problematic pattern:
-
-```mdx
-**2026-03-02: TŘÍDĚNÍ PIXELŮ FOTEK**  
-Pokusil jsem se pomocí algoritmu roztřídit pixely fotografií.
-```
-
-The two trailing spaces after the bold text are meaningful Markdown. They produce a hard HTML line break:
-
-```html
-<p><strong>2026-03-02: TŘÍDĚNÍ PIXELŮ FOTEK</strong><br>
-Pokusil jsem se pomocí algoritmu roztřídit pixely fotografií.</p>
-```
-
-This structure is fragile when the fragment is sent through the English translation postprocess. DeepL receives one translated HTML paragraph containing both the bold title and the following sentence. During translation, it may preserve the `<br>` but move part of the translated title across it, producing output such as:
-
-```html
-<strong>2026-03-02: SORTING PHOTO</strong><br><strong>PIXELS</strong>
-I tried to sort the pixels...
-```
-
-The visual result looks like a broken heading even though the browser is only rendering the hard break that already exists in the HTML.
-
-Safer pattern when the bold line is only a compact label:
-
-```mdx
-**2026-03-02: TŘÍDĚNÍ PIXELŮ FOTEK**
-
-Pokusil jsem se pomocí algoritmu roztřídit pixely fotografií.
-```
-
-This creates separate paragraphs and does not place a `<br>` between the label and the body text.
-
-Best pattern when the line is structurally a subsection heading:
-
-```mdx
-### 2026-03-02: TŘÍDĚNÍ PIXELŮ FOTEK
-
-Pokusil jsem se pomocí algoritmu roztřídit pixely fotografií.
-```
-
-Use real headings for repeated article sections such as dated concept entries. If the default heading style is too visually large, fix that in CSS instead of simulating headings with bold text and hard breaks.
-
-After changing this kind of structure, verify the generated English output:
-
-```bat
-npm run build:web:translate
-npm run build:web:strict
-npm run preview
-```
-
-If the broken English output persists, check whether an old translation cache entry in `translations/en/` is still being reused. The cache stores translated HTML fragments, so a structural mistake can remain visible until the changed source fragment produces a new cache key or the relevant stale cache entry is removed.
+The Czech MDX can keep its existing structure, including Markdown's two trailing spaces when those spaces intentionally produce a hard break. The Samsung email in *Koncepty* has the entire English subject on the first line and `Content:` on the next. A targeted offline migration correction fixes that wording in previously cached whole-region translations.
 
 ### 11.9 Marking content as not translatable
 
@@ -3774,19 +3724,7 @@ The postprocess recognizes this marker, removes the protected block before sendi
 
 ### 11.11 Large fragments
 
-The current maximum translated fragment size is `80_000` bytes. If a translated region is larger, the build fails with an error similar to:
-
-```text
-EN fragment for /en/example/ is 166405 bytes, above configured 80000.
-```
-
-Preferred solutions:
-
-- mark non-translatable output with `NoTranslate`
-- use `<div class="notranslate" translate="no">...</div>` inside `MediaRow` text items
-- split unusually large pages into smaller translated regions if needed
-
-The size guardrail exists to avoid sending oversized and fragile HTML blobs to DeepL.
+Each fragment has an 80,000 UTF-8 byte limit. Translation requests are batched within DeepL's 128 KiB serialized body limit. If one fragment exceeds a limit, the error gives the route and hash. Inspect the fragment and split the block where the content permits, or use `NoTranslate` for generated or protected content.
 
 ### 11.12 Troubleshooting
 
@@ -3801,25 +3739,7 @@ npm run build:web:translate
 
 #### `Missing EN translation cache`
 
-Strict mode found an EN page that needs a translation cache entry that does not exist yet. Run:
-
-```bat
-npm run build:web:translate
-```
-
-or, for USB:
-
-```bat
-npm run build:usb:translate
-```
-
-Then run the strict build again.
-
-**Cloudflare Pages and the travel index.** A Cloudflare Pages build failed with `Missing EN translation cache for /en/cestovani/ (html-region, ...)`. The travel index sorts by `date` alone. The likely cause was that posts with duplicate dates rendered in a different order locally and on Cloudflare, changing the HTML region's cache hash.
-
-Check whether the hash from the build log has a matching `translations/en/<hash>.json` in the deployed commit. Run `npm run build:web:strict` locally at the same revision. If the error occurs only on Cloudflare, check the travel posts' frontmatter for duplicate `date` values and compare the rendered tile order if both build outputs are available.
-
-The deploy succeeded after correcting the duplicate dates, running `npm run build:web:translate`, committing the updated EN translation cache, and redeploying. Use accurate, distinct dates where possible. If posts legitimately share a date, use the slug as a deterministic tie-break.
+Run a dry check with `--report-misses` on fresh Astro output at the same revision. The log shows the route, fragment hash, visible-text estimate and any migration ambiguity. If a fragment needs review, keep its original legacy translation and compare the old Czech and English HTML before creating a new fragment entry. Once the misses are understood, fill only the needed translations and rerun the strict build for the intended target.
 
 #### `Remote DeepL glossary created from local TSV`
 
@@ -3890,7 +3810,7 @@ For a release that may also need to fill missing English translations and sign t
 
 Before uploading the web build to FTP:
 
-1. Run `npm run build:web:translate`.
+1. Run the dry check from section 11.3. If there are misses, review them and run `npm run build:web:translate` with an appropriate budget.
 2. Run `npm run build:web:strict`.
 3. If translation cache cleanup is needed, run `npm run build:web:prune:dry` and check the summary.
 4. If the dry-run looks correct, run `npm run build:web:prune`.
@@ -3903,7 +3823,7 @@ Before uploading the web build to FTP:
 
 For USB/offline output:
 
-1. Run `npm run build:usb:translate`.
+1. Run the dry check from section 11.4. If there are misses, review them and run `npm run build:usb:translate` with an appropriate budget.
 2. Run `npm run build:usb:strict`.
 3. If translation cache cleanup is needed, run `npm run build:usb:prune:dry` and check the summary.
 4. If the dry-run looks correct, run `npm run build:usb:prune`.

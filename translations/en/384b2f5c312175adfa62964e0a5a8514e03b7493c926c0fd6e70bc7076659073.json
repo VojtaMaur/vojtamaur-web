@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 3,
+  "hash": "384b2f5c312175adfa62964e0a5a8514e03b7493c926c0fd6e70bc7076659073",
+  "purpose": "html-fragment",
+  "page": "/en/metawebovy-clanek/",
+  "sourceLang": "CS",
+  "targetLang": "EN-US",
+  "glossaryRevision": "none",
+  "glossaryId": "11dc9486-d7c2-48d1-9fa5-abd6eef074ed",
+  "deepl": {
+    "tagHandling": "html",
+    "tagHandlingVersion": "v2",
+    "splitSentences": "nonewlines",
+    "preserveFormatting": true,
+    "minRequestIntervalMs": 1200,
+    "retryAttempts": 8,
+    "retryBaseDelayMs": 2000,
+    "retryMaxDelayMs": 60000
+  },
+  "selectorPolicyRevision": 2,
+  "manual": false,
+  "locked": false,
+  "edited": false,
+  "editedAt": null,
+  "editedBy": null,
+  "sourceFragment": "021",
+  "translatedFragment": "021",
+  "createdAt": "2026-12-18T06:55:26.121Z"
+}

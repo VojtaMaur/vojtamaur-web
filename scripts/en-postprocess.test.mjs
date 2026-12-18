@@ -16,6 +16,12 @@ const hashOf = (text) => createHash("sha256").update(text).digest("hex");
 const mock = [
   'import assert from "node:assert/strict";',
   'import { appendFileSync } from "node:fs";',
+  'import fs from "node:fs/promises";',
+  'import { syncBuiltinESMExports } from "node:module";',
+  'if (process.env.MOCK_EXFAT) {',
+  '  fs.link = async () => { throw Object.assign(new Error("Hard links unavailable"), { code: "EISDIR" }); };',
+  '  syncBuiltinESMExports();',
+  '}',
   'globalThis.fetch = async (input, options) => {',
   '  const url = new URL(input);',
   '  assert.equal(url.host, "deepl.test");',
@@ -522,3 +528,16 @@ test("an API response without billed_characters fails with no estimated amount r
   assert.deepEqual(success(await f.run({ EN_TRANSLATE: "missing" })).trace, []);
 });
 
+
+test("cache writes fall back to rename when Windows exFAT rejects hard links", async (t) => {
+  const f = await fixture(t);
+  const body = "<h1>Nadpis</h1><p>První text.</p>";
+  await f.page(body, { target: "usb" });
+  const first = success(await f.run({ target: "usb", EN_TRANSLATE: "missing", MOCK_EXFAT: "1" }));
+  assert.equal(first.requests.length, 1);
+  assert.equal((await f.cacheEntries()).length, 2);
+  assert.equal((await f.output({ target: "usb" }))("article p").text(), "First text.");
+  await f.page(body, { target: "usb" });
+  const repeat = success(await f.run({ target: "usb", EN_TRANSLATE: "missing", MOCK_EXFAT: "1" }));
+  assert.deepEqual(repeat.trace, []);
+});

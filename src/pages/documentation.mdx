@@ -3761,6 +3761,12 @@ npm run build:web:translate
 
 Translations completed before the failure are already stored in `translations/en/`. Do not delete the translation cache or glossary state file merely because a `429` occurred; that would discard useful progress and create more requests.
 
+#### `EISDIR` when writing the translation cache on exFAT
+
+On Windows, an older postprocess can report `EISDIR: illegal operation on a directory, link` when it tries to save a new entry in `translations/en/` on an exFAT drive. exFAT does not support hard links. The current postprocess handles this by renaming its temporary file into place.
+
+If a build stopped at this error, rerun it with the updated script. DeepL may already have billed the translations that could not be saved, so the retry can bill those fragments again. Previously saved entries are reused.
+
 #### Cache pruning would delete a manually edited translation
 
 First run only the dry-run command:
@@ -4221,6 +4227,9 @@ The following approaches remain relevant to the project's long-term preservation
 - find a suitable third-party time capsule willing to accept the author's physical materials for long-term preservation. No suitable opportunities have been identified in Plzeň or elsewhere in the Czech Republic. Implementation is deferred until such an opportunity becomes available.
 - find a suitable third-party time capsule willing to accept the author's digital materials for long-term preservation. No suitable opportunities have been identified worldwide. Implementation is deferred until such an opportunity becomes available.
 - archival preservation of the Metaweb project through the Arctic World Archive (AWA) using piqlFilm is currently awaiting completion of external processing. The author has submitted archival materials, but the submission remains marked as "Processing". As of November 2026, neither completion of the processing stage nor physical deposit in the AWA vault on Svalbard, Norway, has been confirmed. The preservation process is therefore considered ongoing rather than completed, with further progress dependent on Piql and Arctic World Archive.
+- publication of `vojtamaur.cz` via the Nex protocol was explored by contacting its creator, m15o, on December 2, 2026, regarding the availability of shared Nex hosting through Nightfall City, including potential costs and technical limitations. As of December 18, 2026, no response has been received. Implementation remains pending confirmation of hosting availability or the identification of an alternative hosting provider.
+- publication of `vojtamaur.cz` via the Spartan protocol was explored by contacting its creator, Michael Lazar, on December 2, 2026, regarding potential shared Spartan hosting providers. As of December 18, 2026, no response has been received. Implementation is deferred until a suitable hosting solution is identified.
+- simultaneous publication of `vojtamaur.cz` via multiple alternative internet protocols using the free Unix shell hosting service [Freeshell.de](https://freeshell.de/) was explored. An inquiry was sent on December 2, 2026, regarding the possibility of running persistent server processes for Nex, Spartan, Scroll, Guppy, Scorpion, Text, and Finger, including access to their respective standard TCP and UDP ports. Support for all listed protocols was presented as an ideal objective rather than a strict requirement. As of December 18, 2026, no response has been received. Implementation remains pending clarification of the service's technical and administrative limitations.
 
 ---
 

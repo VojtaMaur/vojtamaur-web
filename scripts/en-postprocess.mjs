@@ -195,8 +195,8 @@ async function writeCache(hash, entry, { replace = false } = {}) {
     await link(temporary, file);
     return entry;
   } catch (error) {
-    // Removable drives can support atomic rename without supporting hard links.
-    if (!["EEXIST", "ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(error.code)) throw error;
+    // Windows can report EISDIR for hard-link creation on exFAT.
+    if (!["EEXIST", "EISDIR", "ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(error.code)) throw error;
     const existing = await readCache(hash);
     if (existing && (!replace || isProtectedCacheEntry(existing))) return existing;
     await rename(temporary, file);
